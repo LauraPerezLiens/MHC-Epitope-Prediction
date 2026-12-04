@@ -1,81 +1,86 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-drop_serotype_rows.py — Saca de los fragmentos lo que no tiene alelo asignable.
+drop_serotype_rows.py — Takes out of the fragments whatever has no assignable allele.
 
-PARA QUE
+Note on naming: the column names, the state strings and the manifest keys stay
+in Spanish, because they name data written to disk and read by the stages
+downstream.
+
+WHAT FOR
 --------
-Decision de Laura del 1 dic 2026: los serotipos quedan descartados (46 alelos,
-24.781 filas, el 1,15 % del dataset), porque `HLA-A2` o `HLA-B15` no nombran una
-molecula sino el grupo entero — 208 alelos y 208 pseudosecuencias distintas en
-B15, con un peor par de 0,500 de identidad sobre las 34 posiciones. El motivo
-completo esta en `reference/alleles/README.md`.
+Laura's decision of 1 Dec 2026: serotypes are discarded (46 alleles, 24,781
+rows, 1.15 % of the dataset), because `HLA-A2` or `HLA-B15` do not name a
+molecule but the whole group — 208 alleles and 208 distinct pseudosequences in
+B15, with a worst pair of 0.500 identity over the 34 positions. The full reason
+is in `reference/alleles/README.md`.
 
-Descartarlos del censo de alelos no basta: hay que **quitar las filas que solo
-existen por ellos**, o el entrenamiento recibira fragmentos positivos a los que
-no se les puede poner pseudosecuencia.
+Discarding them from the allele census is not enough: the **rows that only exist
+because of them** must go too, or training will receive positive fragments that
+cannot be given a pseudosequence.
 
-LAS TRES REGLAS
+THE THREE RULES
 ---------------
-1. **Positivo sin ningun alelo asignable -> se BORRA la fila.**
-   No se reetiqueta como senuelo. Reetiquetar seria afirmar que ese peptido no
-   se presenta, y lo que sabemos es lo contrario: se eluyo, solo que con el MHC
-   tipado por serologia. Convertirlo en negativo fabricaria un falso negativo
-   justo donde hay evidencia experimental positiva.
+1. **A positive with no assignable allele -> the row is DELETED.**
+   It is not relabelled as a decoy. Relabelling would assert that the peptide is
+   not presented, and what we know is the opposite: it was eluted, only with the
+   MHC typed serologically. Turning it into a negative would manufacture a false
+   negative precisely where there is positive experimental evidence.
 
-2. **Positivo con alelos mezclados -> se CONSERVA, limpiando la anotacion.**
-   Los alelos sin pseudosecuencia salen de `alelo`/`alelos`, `n_alelos` se
-   recalcula y `n_alelos_sin_pseudosec` deja constancia de cuantos se quitaron.
+2. **A positive with mixed alleles -> KEPT, cleaning the annotation.**
+   The alleles with no pseudosequence leave `alelo`/`alelos`, `n_alelos` is
+   recomputed and `n_alelos_sin_pseudosec` records how many were removed.
 
-3. **Proteina cuyos positivos desaparecen TODOS -> se borra la proteina
-   entera, senuelos incluidos.**
-   Es la peticion explicita de Laura y tiene fundamento: esa proteina esta en el
-   dataset unicamente porque aportaba un epitopo de serotipo. Sus senuelos son
-   "el resto de la proteina", y su condicion de negativo descansa en una
-   anotacion de epitopo que acabamos de retirar. Dejarlos seria quedarse con el
-   fondo de una proteina cuya senal se ha borrado.
-   La regla es **por (familia, accession)**: la misma proteina puede ser
-   solo-serotipo en HLA-B y perfectamente valida en HLA-A.
+3. **A protein whose positives ALL disappear -> the whole protein is deleted,
+   decoys included.**
+   This is Laura's explicit request and it has grounds: that protein is in the
+   dataset solely because it contributed a serotype epitope. Its decoys are "the
+   rest of the protein", and their negative status rests on an epitope
+   annotation we have just withdrawn. Keeping them would mean keeping the
+   background of a protein whose signal has been erased.
+   The rule is **per (familia, accession)**: the same protein can be
+   serotype-only in HLA-B and perfectly valid in HLA-A.
 
-LO QUE NO SE TOCA, Y ES DELIBERADO
+WHAT IS NOT TOUCHED, AND IT IS DELIBERATE
+-----------------------------------------
+**The serotype epitopes stay excised from the background.** `build_fragments.py`
+built the decoys by removing from the protein ALL the family's known epitopes,
+serotype ones included, and `epitope_classification.py` labelled as positive
+every window that contained one. That excision is **not reverted**: a serotype
+epitope is still an epitope; what we do not know is of which allele. Returning
+those regions to the background would turn them into false negatives, which is
+the opposite and more expensive error in a positive-unlabeled problem.
+
+A consequence worth declaring: after this cleanup the background still has holes
+where serotype epitopes were. That is the price of not inventing negatives.
+
+THE PARTITION IS FILTERED, NOT RECOMPUTED
+-----------------------------------------
+With `--splits` a copy of `splits.parquet` is written restricted to the
+surviving keys, **without redistributing**. Two reasons:
+
+  - Removing rows cannot create leakage: if no protein and no sequence crossed
+    partitions before, neither does a subset.
+  - Recomputing WOULD be dangerous right now: the BLOSUM62 augmentation already
+    generated and the embeddings in flight were built over the current
+    partition's TRAIN. A new split could send to VALIDATION or TEST the variant
+    of a fragment whose original stayed in TRAIN, which is direct leakage
+    (§0.21.2).
+
+The 80/10/10 ratios move by a few hundredths and the manifest records them.
+
+THE EMBEDDINGS ARE NOT INVALIDATED
 ----------------------------------
-**Los epitopos de serotipo siguen extirpados del fondo.** `build_fragments.py`
-construyo los senuelos quitando de la proteina TODOS los epitopos conocidos de
-la familia, incluidos los de serotipo, y `epitope_classification.py` etiqueto
-como positiva toda ventana que contuviera uno. Ese recorte **no se revierte**:
-un epitopo de serotipo sigue siendo un epitopo: lo que no sabemos es de que
-alelo. Devolver esas regiones al fondo las convertiria en falsos negativos, que
-es el error contrario y mas caro en un problema positive-unlabeled.
+They are indexed by sequence (`index.parquet`), not by row position, so removing
+rows only leaves vectors unused. Nothing has to be recomputed and the run in
+flight does not have to be stopped.
 
-Consecuencia que conviene declarar: tras esta limpieza el fondo sigue teniendo
-huecos donde habia epitopos de serotipo. Es el precio de no inventar negativos.
-
-LA PARTICION SE FILTRA, NO SE RECALCULA
----------------------------------------
-Con `--splits` se escribe una copia de `splits.parquet` restringida a las claves
-supervivientes, **sin volver a repartir**. Dos razones:
-
-  - Quitar filas no puede crear fuga: si ninguna proteina ni ninguna secuencia
-    cruzaba particiones antes, tampoco lo hace un subconjunto.
-  - Recalcular SI seria peligroso ahora mismo: el aumento BLOSUM62 ya generado
-    y los embeddings en curso se construyeron sobre TRAIN de la particion
-    vigente. Un reparto nuevo podria mandar a VALIDATION o TEST la variante de
-    un fragmento cuyo original quedo en TRAIN, que es fuga directa (§0.21.2).
-
-Los ratios 80/10/10 se mueven unas centesimas y el manifiesto los registra.
-
-LOS EMBEDDINGS NO SE INVALIDAN
-------------------------------
-Estan indexados por secuencia (`index.parquet`), no por posicion de fila, de
-modo que quitar filas solo deja vectores sin usar. No hay que recalcular nada ni
-parar la ejecucion en curso.
-
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/clean/drop_serotype_rows.py \\
         --fragments data/fragments_w25_centrado_20261127 \\
-        --pseudosec reference/alleles/pseudosec_20261201/allele_pseudosequences.parquet \\
+        --pseudo reference/alleles/pseudosec_20261201/allele_pseudosequences.parquet \\
         --splits data/splits_w25_centrado_20261127/splits.parquet \\
         --out data/fragments_w25_centrado_20261201_sinserotipo
 """
@@ -94,10 +99,10 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-# Los dos generadores nombran su salida y su columna de alelos distinto.
-ESQUEMAS = {"fragments.parquet": "alelo", "windows.parquet": "alelos"}
+# The two generators name their output and their allele column differently.
+SCHEMAS = {"fragments.parquet": "alelo", "windows.parquet": "alelos"}
 
-ESTADOS_SIN_PSEUDOSEC = ("no_nombra_una_molecula", "sin_entrada_en_tabla",
+STATES_WITHOUT_PSEUDO = ("no_nombra_una_molecula", "sin_entrada_en_tabla",
                          "alelo_nulo", "conflicto_en_tabla")
 
 
@@ -127,205 +132,205 @@ def _sha256(p: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fragments", required=True, type=Path)
-    ap.add_argument("--pseudosec", required=True, type=Path,
-                    help="allele_pseudosequences.parquet de build_allele_pseudosequences.py")
+    ap.add_argument("--pseudo", required=True, type=Path,
+                    help="allele_pseudosequences.parquet from "
+                         "build_allele_pseudosequences.py")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--splits", type=Path, default=None,
-                    help="splits.parquet a filtrar (no se recalcula el reparto)")
+                    help="splits.parquet to filter (the split is not recomputed)")
     ap.add_argument("--format", choices=("parquet", "csv", "both"), default="parquet")
     ap.add_argument("--batch", type=int, default=500_000)
     args = ap.parse_args()
 
     repo = Path(__file__).resolve().parents[3]
 
-    # ---------------- alelos sin pseudosecuencia ----------------
-    PS = pd.read_parquet(args.pseudosec)
-    sin = PS[PS.estado.isin(ESTADOS_SIN_PSEUDOSEC)]
-    NO = set(sin.alelo)
-    # Clase II entera queda pendiente, no descartada: sus filas NO se tocan aqui.
-    print(f"alelos sin pseudosecuencia asignable: {len(NO)}")
-    print("  por estado: " + ", ".join(
-        f"{k}={v}" for k, v in sin.estado.value_counts().items()))
+    # ---------------- alleles with no pseudosequence ----------------
+    PS = pd.read_parquet(args.pseudo)
+    without = PS[PS.estado.isin(STATES_WITHOUT_PSEUDO)]
+    NO = set(without.alelo)
+    # The whole of class II is pending, not discarded: its rows are NOT touched here.
+    print(f"alleles with no assignable pseudosequence: {len(NO)}")
+    print("  by state: " + ", ".join(
+        f"{k}={v}" for k, v in without.estado.value_counts().items()))
 
-    ficheros = []
-    for nombre in ESQUEMAS:
-        ficheros += sorted(args.fragments.rglob(nombre))
-    if not ficheros:
-        print(f"ERROR: ni fragments.parquet ni windows.parquet bajo {args.fragments}",
-              file=sys.stderr)
+    files = []
+    for name in SCHEMAS:
+        files += sorted(args.fragments.rglob(name))
+    if not files:
+        print(f"ERROR: neither fragments.parquet nor windows.parquet under "
+              f"{args.fragments}", file=sys.stderr)
         return 2
-    nombres = {f.name for f in ficheros}
-    if len(nombres) > 1:
-        print(f"ERROR: la carpeta mezcla generadores: {nombres}", file=sys.stderr)
+    names = {f.name for f in files}
+    if len(names) > 1:
+        print(f"ERROR: the folder mixes generators: {names}", file=sys.stderr)
         return 2
-    col = ESQUEMAS[ficheros[0].name]
-    print(f"{len(ficheros)} ficheros de tipo {ficheros[0].name}, columna de alelos "
-          f"`{col}`")
+    col = SCHEMAS[files[0].name]
+    print(f"{len(files)} files of type {files[0].name}, allele column `{col}`")
 
-    def asignables(serie: pd.Series) -> tuple[pd.Series, pd.Series]:
-        """Devuelve (alelos asignables unidos por ';', cuantos se quitaron)."""
-        partes = serie.fillna("").str.split(";")
-        ok = partes.apply(lambda xs: [x for x in xs if x and x not in NO])
-        fuera = partes.apply(lambda xs: sum(1 for x in xs if x and x in NO))
-        return ok.str.join(";"), fuera
+    def assignable(s: pd.Series) -> tuple[pd.Series, pd.Series]:
+        """Returns (assignable alleles joined by ';', how many were removed)."""
+        parts = s.fillna("").str.split(";")
+        ok = parts.apply(lambda xs: [x for x in xs if x and x not in NO])
+        out = parts.apply(lambda xs: sum(1 for x in xs if x and x in NO))
+        return ok.str.join(";"), out
 
-    # ---------------- pasada 1: que proteinas se quedan sin positivos ----------
-    con_pos: set[tuple[str, str]] = set()
-    con_pos_vivo: set[tuple[str, str]] = set()
-    for f in ficheros:
+    # ---------------- pass 1: which proteins are left with no positives -------
+    with_pos: set[tuple[str, str]] = set()
+    with_live_pos: set[tuple[str, str]] = set()
+    for f in files:
         t = pd.read_parquet(f, columns=["familia", "accession", "label", col])
         p = t[t.label == 1]
         if not len(p):
             continue
-        ok, _ = asignables(p[col])
-        claves = list(zip(p.familia, p.accession))
-        con_pos.update(claves)
-        con_pos_vivo.update(k for k, s in zip(claves, ok) if s)
-    fuera_prot = con_pos - con_pos_vivo
-    print(f"\nproteinas (familia, accession) con positivos: {len(con_pos):,}")
-    print(f"  se quedan sin ningun positivo asignable    : {len(fuera_prot):,}"
-          f"  -> se borran enteras, senuelos incluidos")
+        ok, _ = assignable(p[col])
+        keys = list(zip(p.familia, p.accession))
+        with_pos.update(keys)
+        with_live_pos.update(k for k, s in zip(keys, ok) if s)
+    dead_proteins = with_pos - with_live_pos
+    print(f"\nproteins (familia, accession) with positives: {len(with_pos):,}")
+    print(f"  left with no assignable positive at all    : {len(dead_proteins):,}"
+          f"  -> deleted whole, decoys included")
 
-    # ---------------- pasada 2: filtrar y escribir ----------------
+    # ---------------- pass 2: filter and write ----------------
     args.out.mkdir(parents=True, exist_ok=True)
     cnt = {"filas_entrada": 0, "filas_salida": 0,
            "pos_entrada": 0, "pos_salida": 0, "neg_entrada": 0, "neg_salida": 0,
            "pos_borradas_sin_alelo": 0, "pos_con_anotacion_limpiada": 0,
            "filas_borradas_por_proteina": 0,
            "pos_borradas_por_proteina": 0, "neg_borradas_por_proteina": 0}
-    por_familia: dict[str, dict[str, int]] = {}
-    escritos: list[Path] = []
-    # Se acumulan las claves BORRADAS, no las vivas, y la particion se filtra
-    # por anti-join. Con 54,4 M de filas en la variante deslizante, guardar las
-    # vivas serian varios GB de RAM; las borradas son cuatro ordenes menos.
-    claves_muertas: list[pd.DataFrame] = []
+    per_family: dict[str, dict[str, int]] = {}
+    written: list[Path] = []
+    # The DELETED keys are accumulated, not the live ones, and the partition is
+    # filtered by anti-join. With 54.4 M rows in the sliding variant, keeping the
+    # live ones would be several GB of RAM; the deleted ones are four orders less.
+    dead_keys: list[pd.DataFrame] = []
 
-    for f in ficheros:
+    for f in files:
         rel = f.relative_to(args.fragments)
-        destino = args.out / rel
-        destino.parent.mkdir(parents=True, exist_ok=True)
+        dst = args.out / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
         pf = pq.ParquetFile(f)
         writer = None
-        trozos_csv = []
-        for lote in pf.iter_batches(batch_size=args.batch):
-            t = lote.to_pandas()
+        csv_chunks = []
+        for batch in pf.iter_batches(batch_size=args.batch):
+            t = batch.to_pandas()
             cnt["filas_entrada"] += len(t)
             cnt["pos_entrada"] += int((t.label == 1).sum())
             cnt["neg_entrada"] += int((t.label == 0).sum())
 
-            # regla 3: proteina solo-serotipo, fuera completa
-            de_prot = pd.Series(list(zip(t.familia, t.accession)),
-                                index=t.index).isin(fuera_prot)
-            cnt["filas_borradas_por_proteina"] += int(de_prot.sum())
-            cnt["pos_borradas_por_proteina"] += int((de_prot & (t.label == 1)).sum())
-            cnt["neg_borradas_por_proteina"] += int((de_prot & (t.label == 0)).sum())
-            claves_muertas.append(t.loc[de_prot, ["familia", "accession",
-                                                  "fragmento"]])
-            t = t[~de_prot]
+            # rule 3: a serotype-only protein, out in full
+            from_prot = pd.Series(list(zip(t.familia, t.accession)),
+                                  index=t.index).isin(dead_proteins)
+            cnt["filas_borradas_por_proteina"] += int(from_prot.sum())
+            cnt["pos_borradas_por_proteina"] += int((from_prot & (t.label == 1)).sum())
+            cnt["neg_borradas_por_proteina"] += int((from_prot & (t.label == 0)).sum())
+            dead_keys.append(t.loc[from_prot, ["familia", "accession",
+                                               "fragmento"]])
+            t = t[~from_prot]
 
-            # reglas 1 y 2: positivos sin alelo asignable fuera; el resto, limpio
-            ok, fuera = asignables(t[col])
-            es_pos = t.label == 1
-            borrar = es_pos & (ok == "")
-            cnt["pos_borradas_sin_alelo"] += int(borrar.sum())
-            claves_muertas.append(t.loc[borrar, ["familia", "accession",
-                                                 "fragmento"]])
-            t = t[~borrar]
-            ok, fuera = ok[t.index], fuera[t.index]
-            cnt["pos_con_anotacion_limpiada"] += int(((t.label == 1) & (fuera > 0)).sum())
+            # rules 1 and 2: positives with no assignable allele out; the rest, clean
+            ok, removed = assignable(t[col])
+            is_pos = t.label == 1
+            drop = is_pos & (ok == "")
+            cnt["pos_borradas_sin_alelo"] += int(drop.sum())
+            dead_keys.append(t.loc[drop, ["familia", "accession", "fragmento"]])
+            t = t[~drop]
+            ok, removed = ok[t.index], removed[t.index]
+            cnt["pos_con_anotacion_limpiada"] += int(
+                ((t.label == 1) & (removed > 0)).sum())
             t[col] = ok.where(t.label == 1, t[col])
-            t["n_alelos_sin_pseudosec"] = fuera.where(t.label == 1, 0).astype("int32")
+            t["n_alelos_sin_pseudosec"] = removed.where(t.label == 1, 0).astype("int32")
             if "n_alelos" in t.columns:
-                recuento = ok.str.count(";").add(1).where(ok != "", 0)
-                t["n_alelos"] = recuento.where(t.label == 1,
-                                               t.n_alelos).astype("float64")
+                count = ok.str.count(";").add(1).where(ok != "", 0)
+                t["n_alelos"] = count.where(t.label == 1,
+                                            t.n_alelos).astype("float64")
 
             cnt["filas_salida"] += len(t)
             cnt["pos_salida"] += int((t.label == 1).sum())
             cnt["neg_salida"] += int((t.label == 0).sum())
             for fam, g in t.groupby("familia"):
-                d = por_familia.setdefault(fam, {"filas": 0, "positivas": 0})
+                d = per_family.setdefault(fam, {"filas": 0, "positivas": 0})
                 d["filas"] += len(g)
                 d["positivas"] += int((g.label == 1).sum())
 
             if args.format in ("parquet", "both"):
-                tabla = pa.Table.from_pandas(t, preserve_index=False)
+                table = pa.Table.from_pandas(t, preserve_index=False)
                 if writer is None:
-                    writer = pq.ParquetWriter(destino, tabla.schema)
-                writer.write_table(tabla)
+                    writer = pq.ParquetWriter(dst, table.schema)
+                writer.write_table(table)
             if args.format in ("csv", "both"):
-                trozos_csv.append(t)
+                csv_chunks.append(t)
         if writer is not None:
             writer.close()
-            escritos.append(destino)
+            written.append(dst)
         if args.format in ("csv", "both"):
-            c = destino.with_suffix(".csv")
-            pd.concat(trozos_csv, ignore_index=True).to_csv(c, index=False)
-            escritos.append(c)
+            c = dst.with_suffix(".csv")
+            pd.concat(csv_chunks, ignore_index=True).to_csv(c, index=False)
+            written.append(c)
         print(f"  {rel}")
 
     pv_in = cnt["pos_entrada"] / cnt["filas_entrada"] * 100
     pv_out = cnt["pos_salida"] / cnt["filas_salida"] * 100
-    print(f"\nfilas      {cnt['filas_entrada']:,} -> {cnt['filas_salida']:,}"
-          f"  ({cnt['filas_entrada']-cnt['filas_salida']:,} fuera)")
-    print(f"positivas  {cnt['pos_entrada']:,} -> {cnt['pos_salida']:,}")
-    print(f"senuelos   {cnt['neg_entrada']:,} -> {cnt['neg_salida']:,}")
-    print(f"prevalencia {pv_in:.2f} % -> {pv_out:.2f} %")
-    print(f"  positivas borradas por no tener alelo asignable: "
+    print(f"\nrows       {cnt['filas_entrada']:,} -> {cnt['filas_salida']:,}"
+          f"  ({cnt['filas_entrada']-cnt['filas_salida']:,} out)")
+    print(f"positives  {cnt['pos_entrada']:,} -> {cnt['pos_salida']:,}")
+    print(f"decoys     {cnt['neg_entrada']:,} -> {cnt['neg_salida']:,}")
+    print(f"prevalence {pv_in:.2f} % -> {pv_out:.2f} %")
+    print(f"  positives deleted for having no assignable allele: "
           f"{cnt['pos_borradas_sin_alelo']:,}")
-    print(f"  positivas conservadas limpiando la anotacion   : "
+    print(f"  positives kept by cleaning the annotation        : "
           f"{cnt['pos_con_anotacion_limpiada']:,}")
-    print(f"  filas borradas por proteina solo-serotipo      : "
+    print(f"  rows deleted for a serotype-only protein         : "
           f"{cnt['filas_borradas_por_proteina']:,}"
           f" ({cnt['pos_borradas_por_proteina']:,} pos, "
-          f"{cnt['neg_borradas_por_proteina']:,} senuelos)")
+          f"{cnt['neg_borradas_por_proteina']:,} decoys)")
 
-    # ---------------- verificacion ----------------
-    # Ninguna fila positiva puede quedar sin alelo asignable: es la razon de ser
-    # del script, de modo que se comprueba sobre la SALIDA y no se da por hecho.
-    malas = 0
-    for f in sorted(args.out.rglob(ficheros[0].name)):
+    # ---------------- verification ----------------
+    # No positive row may be left with no assignable allele: it is the script's
+    # whole reason to exist, so it is checked on the OUTPUT and not assumed.
+    bad = 0
+    for f in sorted(args.out.rglob(files[0].name)):
         t = pd.read_parquet(f, columns=["label", col])
         p = t[t.label == 1]
-        ok, _ = asignables(p[col])
-        malas += int((ok == "").sum())
-    if malas:
-        print(f"\nERROR: {malas:,} positivas en la salida siguen sin alelo asignable",
-              file=sys.stderr)
+        ok, _ = assignable(p[col])
+        bad += int((ok == "").sum())
+    if bad:
+        print(f"\nERROR: {bad:,} positives in the output still have no assignable "
+              f"allele", file=sys.stderr)
         return 3
-    print("verificado: 0 positivas sin alelo asignable en la salida")
+    print("verified: 0 positives without an assignable allele in the output")
 
-    # ---------------- particion filtrada ----------------
-    info_splits = None
+    # ---------------- filtered partition ----------------
+    splits_info = None
     if args.splits:
         SP = pd.read_parquet(args.splits)
-        muertas = pd.concat(claves_muertas, ignore_index=True).drop_duplicates()
-        antes = SP.split.value_counts().to_dict()
-        # Anti-join. `(familia, accession, fragmento)` es unica en los dos
-        # generadores (0 duplicados, §0.20.9 ter), de modo que una clave borrada
-        # no puede sobrevivir por otra fila. Si dejara de serlo, la comprobacion
-        # de abajo contra `filas_salida` lo delataria.
-        SP2 = SP.merge(muertas.assign(_muerta=1),
+        dead = pd.concat(dead_keys, ignore_index=True).drop_duplicates()
+        before = SP.split.value_counts().to_dict()
+        # Anti-join. `(familia, accession, fragmento)` is unique in both
+        # generators (0 duplicates, §0.20.9 ter), so a deleted key cannot survive
+        # through another row. If it stopped being unique, the check below
+        # against `filas_salida` would give it away.
+        SP2 = SP.merge(dead.assign(_dead=1),
                        on=["familia", "accession", "fragmento"], how="left")
-        SP2 = SP2[SP2._muerta.isna()].drop(columns="_muerta")
+        SP2 = SP2[SP2._dead.isna()].drop(columns="_dead")
         p = args.out / "splits.parquet"
         SP2.to_parquet(p, index=False)
-        escritos.append(p)
-        despues = SP2.split.value_counts().to_dict()
+        written.append(p)
+        after = SP2.split.value_counts().to_dict()
         tot = len(SP2)
         if tot != cnt["filas_salida"]:
-            print(f"\nERROR: la particion filtrada tiene {tot:,} claves y la salida "
-                  f"{cnt['filas_salida']:,} filas; la clave no es unica",
+            print(f"\nERROR: the filtered partition has {tot:,} keys and the output "
+                  f"{cnt['filas_salida']:,} rows; the key is not unique",
                   file=sys.stderr)
             return 3
-        print(f"\nparticion filtrada: {len(SP):,} -> {tot:,} claves")
-        for k in sorted(despues):
-            print(f"  {k:<5s} {despues[k]:>12,d}  {despues[k]/tot*100:6.2f} %"
-                  f"   (antes {antes.get(k,0):,})")
-        info_splits = {"origen": str(args.splits), "claves_antes": int(len(SP)),
+        print(f"\nfiltered partition: {len(SP):,} -> {tot:,} keys")
+        for k in sorted(after):
+            print(f"  {k:<5s} {after[k]:>12,d}  {after[k]/tot*100:6.2f} %"
+                  f"   (before {before.get(k,0):,})")
+        splits_info = {"origen": str(args.splits), "claves_antes": int(len(SP)),
                        "claves_despues": tot,
-                       "reparto_antes": {k: int(v) for k, v in antes.items()},
-                       "reparto_despues": {k: int(v) for k, v in despues.items()},
+                       "reparto_antes": {k: int(v) for k, v in before.items()},
+                       "reparto_despues": {k: int(v) for k, v in after.items()},
                        "nota": ("filtrada, NO recalculada: quitar filas no puede "
                                 "crear fuga, y recalcular pondria en riesgo el "
                                 "aumento BLOSUM62 ya generado sobre TRAIN")}
@@ -335,9 +340,9 @@ def main() -> int:
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "entrada": str(args.fragments),
-        "pseudosecuencias": str(args.pseudosec),
+        "pseudosecuencias": str(args.pseudo),
         "alelos_sin_pseudosecuencia": sorted(NO),
-        "estados_descartados": list(ESTADOS_SIN_PSEUDOSEC),
+        "estados_descartados": list(STATES_WITHOUT_PSEUDO),
         "reglas": {
             "1": "positivo sin alelo asignable -> fila borrada, NUNCA reetiquetada a 0",
             "2": "positivo con alelos mezclados -> conservado, anotacion limpiada",
@@ -349,18 +354,18 @@ def main() -> int:
         "conteos": cnt,
         "prevalencia_entrada_pct": round(pv_in, 4),
         "prevalencia_salida_pct": round(pv_out, 4),
-        "por_familia": por_familia,
-        "proteinas_con_positivos": len(con_pos),
-        "proteinas_solo_serotipo": len(fuera_prot),
+        "por_familia": per_family,
+        "proteinas_con_positivos": len(with_pos),
+        "proteinas_solo_serotipo": len(dead_proteins),
         "verificacion": "0 positivas sin alelo asignable en la salida",
-        "splits": info_splits,
+        "splits": splits_info,
         "nota_embeddings": ("los embeddings se indexan por secuencia, no por fila: "
                             "quitar filas solo deja vectores sin usar"),
-        "sha256_salida": {str(f.relative_to(args.out)): _sha256(f) for f in escritos},
+        "sha256_salida": {str(f.relative_to(args.out)): _sha256(f) for f in written},
     }
     (args.out / "manifest.json").write_text(json.dumps(man, indent=2,
                                                        ensure_ascii=False))
-    print(f"\nSalida: {args.out}\nManifiesto: {args.out/'manifest.json'}\nDONE")
+    print(f"\nOutput: {args.out}\nManifest: {args.out/'manifest.json'}\nDONE")
     return 0
 
 
