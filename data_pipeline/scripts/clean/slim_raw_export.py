@@ -1,96 +1,99 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-slim_raw_export.py — Proyeccion de columnas sobre los CSV crudos de IEDB.
+slim_raw_export.py — Column projection over IEDB's raw CSVs.
 
-QUE HACE: DOS MODOS, Y HACEN COSAS DISTINTAS
---------------------------------------------
-`--columns full` es un INVENTARIO. `--columns core` (el valor por omision) es
-el DATASET DE TRABAJO. No confundirlos: solo el segundo elimina filas.
+Note on naming: the block names of the column groups, the statistics keys and
+the manifest keys stay in Spanish, because they name the manifests already
+written to disk.
 
-  * `--columns full`  -> 75 columnas en `mhc`, 126 en `tcell`. Proyeccion de
-    columnas y NADA MAS: no elimina ni una fila (lo verifica y aborta si el
-    recuento cambia) y no aplica ningun criterio cientifico. Solo descarta
-    columnas sin informacion: constantes por construccion de la consulta,
-    vacias en todas las familias, o duplicados IRI de una columna legible que
-    si se conserva.
+WHAT IT DOES: TWO MODES, AND THEY DO DIFFERENT THINGS
+-----------------------------------------------------
+`--columns full` is an INVENTORY. `--columns core` (the default) is the WORKING
+DATASET. Do not confuse them: only the second removes rows.
 
-  * `--columns core`  -> 12 columnas en `mhc`, 22 en `tcell`, y TRES FILTROS
-    DE FILA, los MISMOS en los dos exports (decision de Laura del 27 nov 2026,
-    que SUSTITUYE a los cinco del 25 nov recogidos en CLAUDE.md 0.6.7 sexies):
+  * `--columns full`  -> 75 columns in `mhc`, 126 in `tcell`. A projection of
+    columns and NOTHING ELSE: it removes not a single row (it verifies this and
+    aborts if the count changes) and applies no scientific criterion. It only
+    drops columns with no information: constant by the query's construction,
+    empty in every family, or IRI duplicates of a readable column that is kept.
 
-      1. `epitope__object_type == "Linear peptide"`. No quita ninguna fila
-         —la consulta ya lo filtra en origen— y queda como ASERCION: si
-         apareciera otra cosa, la descarga no es la que creemos.
-      2. `assay__qualitative_measurement` empieza por "Positive".
-      3. `epitope__species` es la propia de la rama del arbol: `Homo sapiens`
-         en las familias humanas, `Mus musculus` en las murinas.
+  * `--columns core`  -> 12 columns in `mhc`, 22 in `tcell`, and THREE ROW
+    FILTERS, the SAME in both exports (Laura's decision of 27 Nov 2026, which
+    REPLACES the five of 25 Nov recorded in CLAUDE.md 0.6.7 sexies):
 
-    `assay__method` NO se filtra: se conservan todos los tipos de ensayo.
+      1. `epitope__object_type == "Linear peptide"`. It removes no row —the
+         query already filters it at source— and stands as an ASSERTION: if
+         something else appeared, the download is not the one we believe.
+      2. `assay__qualitative_measurement` starts with "Positive".
+      3. `epitope__species` is the one proper to the tree's branch: `Homo
+         sapiens` in the human families, `Mus musculus` in the murine ones.
 
-RETIRADOS DEL NUCLEO EL 27 NOV, Y POR QUE IMPORTA SABERLO
----------------------------------------------------------
-Cinco filtros que `core` aplicaba hasta el 27 nov dejan de aplicarse, y pasan a
-ser opciones explicitas (`--drop-modified`, `--only-canonical`,
-`--require-accession`, `--drop-mutant-alleles`, `--require-complete`). El
-criterio nuevo es que esta salida sea un inventario fiel de lo que IEDB mide,
-y que cada paso rio abajo aplique los suyos. Consecuencias que NO conviene
-olvidar al leer la tabla resultante:
+    `assay__method` is NOT filtered: every assay type is kept.
 
-  * Entran filas SIN accession de proteina madre (503.288 en la descarga del
-    24, de las que 445.756 son de HLA-DR). No se pueden convertir en ventana:
-    el paso de ventanas vuelve a necesitar el accession y las descartara alli.
-  * Entran peptidos con modificacion quimica (188.412 filas). Por eso
-    `epitope__modifications` pasa a CONSERVARSE en `mhc` —antes se usaba para
-    filtrar y se tiraba—: sin ella, un peptido oxidado seria indistinguible
-    del no modificado.
-  * Entran `epitope__name` con letras fuera de los 20 canonicos (43 filas) y
-    alelos mutantes de laboratorio (6.930 filas, el 0,35 %).
-  * `require_complete` deja de aplicarse, de modo que hay celdas vacias. Era
-    ademas incompatible con `tcell`: alli se llevaba el 100 % de las filas
-    supervivientes, porque `epitope__modifications` queda vacia por
-    construccion tras el filtro 1 y `reference__submission_id` es la
-    alternativa al `pmid` y nunca estan los dos.
+WITHDRAWN FROM THE CORE ON 27 NOV, AND WHY IT MATTERS TO KNOW
+-------------------------------------------------------------
+Five filters that `core` applied until 27 Nov stop being applied, and become
+explicit options (`--drop-modified`, `--only-canonical`, `--require-accession`,
+`--drop-mutant-alleles`, `--require-complete`). The new criterion is that this
+output be a faithful inventory of what IEDB measures, and that each step
+downstream apply its own. Consequences NOT to forget when reading the resulting
+table:
 
-Lo que `core` NO decide, a proposito, porque son las decisiones abiertas de
-CLAUDE.md 0.6.8.3: `assay_antigen__epitope_relation`,
-`mhc_restriction__evidence_code` y el tipo de ensayo. Las columnas para
-tomarlas se conservan o estan en `full`.
+  * Rows WITHOUT a parent-protein accession get in (503,288 in the 24 Nov
+    download, of them 445,756 from HLA-DR). They cannot be turned into a window:
+    the window step needs the accession again and will discard them there.
+  * Peptides with a chemical modification get in (188,412 rows). That is why
+    `epitope__modifications` is now KEPT in `mhc` —before it was used to filter
+    and thrown away—: without it, an oxidised peptide would be
+    indistinguishable from the unmodified one.
+  * `epitope__name` with letters outside the 20 canonical ones get in (43 rows)
+    and laboratory mutant alleles (6,930 rows, 0.35 %).
+  * `require_complete` stops being applied, so there are empty cells. It was
+    also incompatible with `tcell`: there it took 100 % of the surviving rows,
+    because `epitope__modifications` is empty by construction after filter 1 and
+    `reference__submission_id` is the alternative to the `pmid` and the two are
+    never both there.
 
-La lista de columnas que se conservan es CURADA Y FIJA, no se deriva de la tasa
-de relleno de un fichero concreto. Motivo: una columna vacia en H2-K puede estar
-rellena en HLA-A o en clase II. Decidir por fichero produciria esquemas
-distintos por familia e imposibilitaria concatenarlos.
+What `core` does NOT decide, on purpose, because they are CLAUDE.md 0.6.8.3's
+open decisions: `assay_antigen__epitope_relation`,
+`mhc_restriction__evidence_code` and the assay type. The columns to take them
+are kept or are in `full`.
 
-El criterio de inclusion es deliberadamente generoso: "puede interesar en el
-futuro" basta para conservar una columna. Adelgazar de 113 a ~50 columnas ya
-reduce el volumen en un orden de magnitud; apurar mas no compensa el riesgo de
-tirar algo que luego haga falta volver a descargar.
+The list of columns kept is CURATED AND FIXED; it is not derived from the fill
+rate of any one file. The reason: a column empty in H2-K may be filled in HLA-A
+or in class II. Deciding per file would produce different schemas per family and
+make concatenating them impossible.
 
-PROCEDENCIA
------------
-Escribe un `manifest_slim.json` con, por fichero: filas de entrada y de salida,
-columnas conservadas con su tasa de relleno y cardinalidad, columnas descartadas
-con el motivo, SHA-256 y bytes de entrada y salida, y el commit de git.
+The inclusion criterion is deliberately generous: "it may be of interest in the
+future" is enough to keep a column. Slimming from 113 to ~50 columns already
+reduces the volume by an order of magnitude; squeezing further is not worth the
+risk of throwing away something that later has to be downloaded again.
 
-USO
----
+PROVENANCE
+----------
+It writes a `manifest_slim.json` with, per file: input and output rows, the
+columns kept with their fill rate and cardinality, the columns dropped with the
+reason, SHA-256 and bytes of input and output, and the git commit.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
 
-    # dataset de trabajo (lo normal): los 3 filtros, mhc y tcell
+    # the working dataset (the usual thing): the 3 filters, mhc and tcell
     $P -u data_pipeline/scripts/clean/slim_raw_export.py \
         --raw data/data_raw_full_YYYYMMDD \
         --out data/data_raw_full_YYYYMMDD_clean \
         --columns core --kind ambos --census
 
-    # con los filtros retirados del nucleo, si se quieren de vuelta:
+    # with the filters withdrawn from the core, if they are wanted back:
     $P -u ... --columns core --drop-modified --only-canonical \
         --require-accession --drop-mutant-alleles
 
-    # inventario completo, sin filtrar filas
+    # the full inventory, without filtering rows
     $P -u ... --columns full --out DIR_slim --audit-dropped
 
-    # una sola familia, y en CSV en lugar de Parquet:
+    # a single family, and in CSV instead of Parquet:
     $P -u ... --only mouse/mhc-I/H2-K --format csv
 """
 
@@ -109,23 +112,23 @@ import numpy as np
 import pandas as pd
 
 # --------------------------------------------------------------------------- #
-# Columnas que se conservan de `mhc_export`.
+# Columns kept from `mhc_export`.
 #
-# Cada bloque lleva el motivo por el que se conserva. Las tasas de relleno que
-# se citan son de H2-K (94.689 filas) y son orientativas: la decision es
-# conceptual, no estadistica.
+# Each block carries the reason it is kept. The fill rates quoted are from H2-K
+# (94,689 rows) and are indicative: the decision is conceptual, not
+# statistical.
 # --------------------------------------------------------------------------- #
 KEEP_MHC: dict[str, list[str]] = {
-    # Claves. `assay_id` es unico y es la clave de procedencia y deduplicacion;
-    # `epitope__epitope_iri` es el id estable del epitopo, mejor clave de join
-    # que la secuencia (dos epitopos distintos pueden compartir secuencia).
+    # Keys. `assay_id` is unique and is the provenance and deduplication key;
+    # `epitope__epitope_iri` is the epitope's stable id, a better join key than
+    # the sequence (two different epitopes may share a sequence).
     "claves": [
         "assay_id",
         "epitope__epitope_iri",
     ],
-    # El peptido. `modifications` marca 8,6 % de filas (oxidacion 7.542,
-    # cisteinilacion 413): un peptido modificado no es el mismo objeto quimico
-    # y hay que poder excluirlo o tratarlo aparte.
+    # The peptide. `modifications` marks 8.6 % of rows (oxidation 7,542,
+    # cysteinylation 413): a modified peptide is not the same chemical object
+    # and it must be possible to exclude it or treat it separately.
     "peptido": [
         "epitope__name",
         "epitope__reference_name",
@@ -133,11 +136,12 @@ KEEP_MHC: dict[str, list[str]] = {
         "epitope__modified_residues",
         "epitope__comments",
     ],
-    # Proteina madre y coordenadas. `molecule_parent_iri` lleva el accession de
-    # UniProt, que es lo que permite descargar el FASTA; `molecule_parent` es
-    # solo el nombre y no sirve para eso. Los tres (parent + start + end) estan
-    # a la vez en el 98,22 % de las filas: es el requisito para reconstruir
-    # ventanas y para generar senuelos del mismo proteoma.
+    # Parent protein and coordinates. `molecule_parent_iri` carries the UniProt
+    # accession, which is what allows the FASTA to be downloaded;
+    # `molecule_parent` is only the name and is no use for that. The three
+    # (parent + start + end) are present together in 98.22 % of the rows: it is
+    # the requirement for reconstructing windows and for generating decoys from
+    # the same proteome.
     "proteina_madre": [
         "epitope__molecule_parent",
         "epitope__molecule_parent_iri",
@@ -146,27 +150,28 @@ KEEP_MHC: dict[str, list[str]] = {
         "epitope__starting_position",
         "epitope__ending_position",
     ],
-    # Origen del epitopo. Se conservan las DOS: `species` es el taxon agregado
-    # (122 valores) y es lo que hay que usar para `source_is_self`, porque
-    # agrupa las cepas; `source_organism` es la cepa (231 valores) y es lo que
-    # hace falta para desglosar patogenos.
+    # The epitope's origin. BOTH are kept: `species` is the aggregated taxon
+    # (122 values) and is what has to be used for `source_is_self`, because it
+    # groups the strains; `source_organism` is the strain (231 values) and is
+    # what is needed to break pathogens down.
     "origen": [
         "epitope__source_organism",
         "epitope__species",
     ],
-    # Alelo literal y COMO se le atribuyo. El codigo de evidencia es obligatorio
-    # para excluir filas circulares (alelo asignado por un predictor) y para
-    # separar atribucion directa de atribucion por anticuerpo de elucion.
+    # The literal allele and HOW it was attributed. The evidence code is
+    # mandatory in order to exclude circular rows (an allele assigned by a
+    # predictor) and to separate direct attribution from attribution through the
+    # elution antibody.
     "alelo": [
         "mhc_restriction__name",
         "mhc_restriction__evidence_code",
     ],
-    # El ensayo. `response_measured` discrimina mejor que `method`: separa
-    # `ligand presentation` (87.681) de `dissociation constant KD (~IC50)`
-    # (3.015) en 11 valores, frente a los 21 de `method`. Se conservan los dos.
-    # La medida cuantitativa NO se puede usar sin `units` (de 4.776 valores solo
-    # 4.321 son nM; el resto angstroms, minutos, grados) ni sin
-    # `measurement_inequality` (385 de las nM son `>`, censuradas).
+    # The assay. `response_measured` discriminates better than `method`: it
+    # separates `ligand presentation` (87,681) from `dissociation constant KD
+    # (~IC50)` (3,015) in 11 values, against `method`'s 21. Both are kept. The
+    # quantitative measurement CANNOT be used without `units` (of 4,776 values
+    # only 4,321 are nM; the rest angstroms, minutes, degrees) nor without
+    # `measurement_inequality` (385 of the nM ones are `>`, censored).
     "ensayo": [
         "assay__method",
         "assay__response_measured",
@@ -175,17 +180,18 @@ KEEP_MHC: dict[str, list[str]] = {
         "assay__units",
         "assay__measurement_inequality",
         "assay__comments",
-        # Vacias en H2-K pero rellenas en el 3,36 % del conjunto (100.289 filas):
-        # permiten una etiqueta graduada y detectar un "Positive" de 1/10 sujetos.
+        # Empty in H2-K but filled in 3.36 % of the whole (100,289 rows): they
+        # allow a graded label and the detection of a "Positive" out of 1/10
+        # subjects.
         "assay__number_of_subjects_responded",
         "assay__number_of_subjects_tested",
         "assay__response_frequency_",
     ],
-    # Contexto experimental. Es el sesgo tecnico: un solo estudio aporta un tipo
-    # celular entero (hepatocito 29.979, esplenocito 20.979). Candidato a eje de
-    # fuga adicional, junto con el pmid. `geolocation` esta vacia en H2-K pero
-    # rellena en 49.300 filas, y la geografia del hospedador importa en humano:
-    # las frecuencias alelicas de HLA son poblacionales.
+    # Experimental context. This is the technical bias: a single study
+    # contributes a whole cell type (hepatocyte 29,979, splenocyte 20,979). A
+    # candidate for an additional leakage axis, along with the pmid.
+    # `geolocation` is empty in H2-K but filled in 49,300 rows, and the host's
+    # geography matters in human: HLA allele frequencies are population-level.
     "contexto": [
         "host__name",
         "host__age",
@@ -200,14 +206,12 @@ KEEP_MHC: dict[str, list[str]] = {
         "in_vivo_process__disease",
         "in_vivo_process__disease_stage",
     ],
-    # Publicacion. `pmid` es el eje de fuga que la particion por proteina no
-    # cubre (89 pmids distintos para 87.593 filas de H2-K). `date` habilita un
-    # split temporal, que es un control de fuga que no estaba contemplado.
-    # Publicacion. `pmid` es el eje de fuga que la particion por proteina no
-    # cubre. `authors` se conserva aunque `pmid` ya identifique el estudio:
-    # para medir fuga por LABORATORIO (un grupo publica varios articulos con el
-    # mismo protocolo y sesgo de preparacion) el autor es mas informativo que el
-    # pmid. `date` habilita un split temporal, control de fuga no contemplado.
+    # Publication. `pmid` is the leakage axis the partition by protein does not
+    # cover (89 distinct pmids for H2-K's 87,593 rows). `authors` is kept even
+    # though `pmid` already identifies the study: to measure leakage by
+    # LABORATORY (one group publishes several papers with the same protocol and
+    # preparation bias) the author is more informative than the pmid. `date`
+    # enables a temporal split, a leakage control that was not contemplated.
     "publicacion": [
         "reference__pmid",
         "reference__date",
@@ -218,9 +222,9 @@ KEEP_MHC: dict[str, list[str]] = {
         "reference__submission_id",
         "assay__location_of_assay_data_in_reference",
     ],
-    # Objeto relacionado. Solo 1,06 % de las filas en H2-K, pero es justo lo que
-    # interesa a la linea de neoantigenos: `in-frame neo-epitope` (210) y
-    # `analog` (777). Barato de conservar y caro de volver a descargar.
+    # The related object. Only 1.06 % of the rows in H2-K, but it is exactly
+    # what interests the neoantigen line: `in-frame neo-epitope` (210) and
+    # `analog` (777). Cheap to keep and expensive to download again.
     "objeto_relacionado": [
         "related_object__name",
         "related_object__epitope_relation",
@@ -235,10 +239,10 @@ KEEP_MHC: dict[str, list[str]] = {
         "related_object__starting_position",
         "related_object__ending_position",
     ],
-    # Antigeno administrado in vivo o in vitro. Relleno residual (0,29 % y
-    # 0,67 %) y poco relevante en un ensayo de elucion, donde el peptido se
-    # eluyo del MHC y no se administro. Se conserva el nucleo del bloque por
-    # simetria con `tcell_export`, donde si es central.
+    # The antigen administered in vivo or in vitro. Residual fill (0.29 % and
+    # 0.67 %) and of little relevance in an elution assay, where the peptide was
+    # eluted from the MHC and not administered. The block's core is kept for
+    # symmetry with `tcell_export`, where it IS central.
     "antigeno_administrado": [
         "in_vivo_antigen__name",
         "in_vivo_antigen__object_type",
@@ -256,18 +260,18 @@ KEEP_MHC: dict[str, list[str]] = {
         "in_vitro_process__species",
         "in_vitro_process__reference_name",
     ],
-    # Estructura cristalografica del complejo, cuando existe (0,11 %). Util para
-    # cualquier trabajo futuro sobre el surco de union.
+    # The complex's crystallographic structure, when it exists (0.11 %). Useful
+    # for any future work on the binding groove.
     "estructura": [
         "assay__pdb_id",
     ],
 }
 
 # --------------------------------------------------------------------------- #
-# Columnas que se conservan de `tcell_export`.
+# Columns kept from `tcell_export`.
 #
-# Vocabulario distinto al de `mhc_export`: aqui se mide INMUNOGENICIDAD
-# (ELISPOT, ICS, citotoxicidad), no presentacion ni afinidad.
+# A different vocabulary from `mhc_export`'s: here IMMUNOGENICITY is measured
+# (ELISPOT, ICS, cytotoxicity), not presentation nor affinity.
 # --------------------------------------------------------------------------- #
 KEEP_TCELL: dict[str, list[str]] = {
     "claves": [
@@ -293,12 +297,12 @@ KEEP_TCELL: dict[str, list[str]] = {
         "epitope__source_organism",
         "epitope__species",
     ],
-    # LO QUE DE VERDAD SE PROBO EN EL ENSAYO, que no siempre es el epitopo.
-    # `assay_antigen__name` difiere de `epitope__name` en el 9,30 % de las filas
-    # de H2-K: 519 filas tienen como antigeno un `Organism` entero, 271 una
-    # proteina, 168 una celula tumoral. Sin `epitope_relation` (Epitope 14.165,
-    # Structurally Related 387, Source Organism 276...) se etiquetaria un
-    # peptido con el resultado de un ensayo que midio otra cosa.
+    # WHAT WAS REALLY TESTED IN THE ASSAY, which is not always the epitope.
+    # `assay_antigen__name` differs from `epitope__name` in 9.30 % of H2-K's
+    # rows: 519 rows have a whole `Organism` as the antigen, 271 a protein, 168
+    # a tumour cell. Without `epitope_relation` (Epitope 14,165, Structurally
+    # Related 387, Source Organism 276...) a peptide would be labelled with the
+    # result of an assay that measured something else.
     "antigeno_del_ensayo": [
         "assay_antigen__name",
         "assay_antigen__epitope_relation",
@@ -307,8 +311,8 @@ KEEP_TCELL: dict[str, list[str]] = {
         "assay_antigen__species",
         "assay_antigen__molecule_parent",
         "assay_antigen__molecule_parent_iri",
-        # 82,9 % de relleno sobre las 11 familias: la molecula concreta que se
-        # presento en el ensayo. Omitirla dejaria el bloque cojo.
+        # 82.9 % fill over the 11 families: the specific molecule presented in
+        # the assay. Leaving it out would leave the block lame.
         "assay_antigen__source_molecule",
         "assay_antigen__source_molecule_iri",
         "assay_antigen__starting_position",
@@ -319,9 +323,9 @@ KEEP_TCELL: dict[str, list[str]] = {
         "mhc_restriction__name",
         "mhc_restriction__evidence_code",
     ],
-    # `number_of_subjects_positive` / `_tested` / `response_frequency_` (11,9 %)
-    # permiten una etiqueta graduada en lugar de binaria, y detectar un
-    # "Positive" que en realidad es 1 de 10 sujetos.
+    # `number_of_subjects_positive` / `_tested` / `response_frequency_` (11.9 %)
+    # allow a graded label instead of a binary one, and the detection of a
+    # "Positive" that is really 1 out of 10 subjects.
     "ensayo": [
         "assay__method",
         "assay__response_measured",
@@ -334,8 +338,8 @@ KEEP_TCELL: dict[str, list[str]] = {
         "assay__response_frequency_",
         "assay__comments",
     ],
-    # Celulas efectoras y presentadoras. `effector_cell__tcr_name` (180 TCRs)
-    # es el gancho para cualquier trabajo futuro sobre reconocimiento por TCR.
+    # Effector and presenting cells. `effector_cell__tcr_name` (180 TCRs) is the
+    # hook for any future work on recognition by the TCR.
     "celulas": [
         "effector_cell__name",
         "effector_cell__source_tissue",
@@ -347,18 +351,18 @@ KEEP_TCELL: dict[str, list[str]] = {
         "in_vitro_responder_cell__name",
         "in_vitro_stimulator_cell__name",
     ],
-    # Protocolo. Una transferencia adoptiva (317 filas) o una restimulacion in
-    # vitro (2.267) no miden inmunogenicidad primaria.
+    # Protocol. An adoptive transfer (317 rows) or an in vitro restimulation
+    # (2,267) do not measure primary immunogenicity.
     "protocolo": [
         "adoptive_transfer__flag",
         "adoptive_transfer__comments",
         "in_vitro_process__process_type",
         "immunization__comments",
     ],
-    # Inmunogeno. `first_immunogen__object_type` da Organism 8.187 frente a
-    # Linear peptide 2.995: inmunizar con un organismo y medir contra un peptido
-    # es inmunogenicidad natural; inmunizar con el peptido es reactividad
-    # inducida. Son fenomenos distintos y hoy estan mezclados.
+    # The immunogen. `first_immunogen__object_type` gives Organism 8,187 against
+    # Linear peptide 2,995: immunising with an organism and measuring against a
+    # peptide is natural immunogenicity; immunising with the peptide is induced
+    # reactivity. They are different phenomena and today they are mixed.
     "inmunogeno": [
         "first_immunogen__name",
         "first_immunogen__object_type",
@@ -390,9 +394,9 @@ KEEP_TCELL: dict[str, list[str]] = {
         "second_immunogen__source_molecule_iri",
         "second_immunogen__starting_position",
         "second_immunogen__ending_position",
-        # El inmunogeno in vitro esta relleno en el 23-31 % de las filas, muy
-        # por encima del 17 % de H2-K: es la restimulacion, y sin su organismo y
-        # su molecula no se puede saber contra que se restimulo.
+        # The in vitro immunogen is filled in 23-31 % of the rows, well above
+        # H2-K's 17 %: it is the restimulation, and without its organism and its
+        # molecule there is no knowing what it was restimulated against.
         "in_vitro_immunogen__name",
         "in_vitro_immunogen__object_type",
         "in_vitro_immunogen__epitope_relation",
@@ -406,9 +410,9 @@ KEEP_TCELL: dict[str, list[str]] = {
         "in_vitro_immunogen__starting_position",
         "in_vitro_immunogen__ending_position",
     ],
-    # Estado del hospedador. En `tcell` hay 121 valores de `host__name` frente a
-    # 13 en `mhc`: incluye transgenicos y knockouts, y un raton TCR-transgenico
-    # no mide inmunogenicidad de poblacion.
+    # The host's state. In `tcell` there are 121 values of `host__name` against
+    # 13 in `mhc`: it includes transgenics and knockouts, and a TCR-transgenic
+    # mouse does not measure population immunogenicity.
     "contexto": [
         "host__name",
         "host__age",
@@ -452,46 +456,47 @@ KEEP_TCELL: dict[str, list[str]] = {
 }
 
 # --------------------------------------------------------------------------- #
-# NUCLEO (`--columns core`, por omision). ~20 columnas por export: lo que se
-# necesita para contar positivos, para filtrar y para construir los ejemplos.
+# THE CORE (`--columns core`, the default). ~20 columns per export: what is
+# needed to count positives, to filter and to build the examples.
 #
-# Criterio: entra una columna si (a) define el ejemplo (peptido, alelo,
-# etiqueta), (b) es un filtro que vamos a aplicar o a decidir, o (c) hace falta
-# para que otra columna sea interpretable. Todo lo demas se queda en
-# `--columns full`, que sigue disponible sin volver a descargar.
+# The criterion: a column gets in if (a) it defines the example (peptide,
+# allele, label), (b) it is a filter we are going to apply or to decide, or (c)
+# it is needed for another column to be interpretable. Everything else stays in
+# `--columns full`, which remains available without downloading again.
 # --------------------------------------------------------------------------- #
 CORE_MHC: dict[str, list[str]] = {
     "claves": [
-        "assay_id",                             # unico; procedencia y dedup
+        "assay_id",                             # unique; provenance and dedup
     ],
     "peptido": [
-        "epitope__name",                        # la secuencia
-        # Desde el 27 nov la modificacion quimica ya no filtra filas, asi que
-        # la columna pasa a CONSERVARSE: sin ella un peptido oxidado seria
-        # indistinguible del no modificado. Rellena en 188.412 filas (6,3 %).
+        "epitope__name",                        # the sequence
+        # Since 27 Nov the chemical modification no longer filters rows, so the
+        # column is now KEPT: without it an oxidised peptide would be
+        # indistinguishable from the unmodified one. Filled in 188,412 rows
+        # (6.3 %).
         "epitope__modifications",
     ],
     "proteina_madre": [
-        "epitope__molecule_parent_iri",         # accession UniProt: ventanas y senuelos
+        "epitope__molecule_parent_iri",         # UniProt accession: windows and decoys
         "epitope__starting_position",
         "epitope__ending_position",
     ],
     "origen": [
-        # Tras el filtro de especie propia esta columna solo distingue cepas
-        # (Mus musculus, C57BL/6, NOD, domesticus). `epitope__species` se cae
-        # por quedar constante dentro de cada fichero.
+        # After the own-species filter this column only tells strains apart
+        # (Mus musculus, C57BL/6, NOD, domesticus). `epitope__species` falls out
+        # for being constant within each file.
         "epitope__source_organism",
     ],
     "alelo": [
-        "mhc_restriction__name",                # alelo literal
+        "mhc_restriction__name",                # the literal allele
     ],
     "ensayo": [
-        "assay__method",                        # tipo de ensayo
-        "assay__qualitative_measurement",       # LA ETIQUETA
+        "assay__method",                        # assay type
+        "assay__qualitative_measurement",       # THE LABEL
     ],
     "publicacion": [
-        "reference__pmid",                      # eje de fuga
-        "reference__date",                      # split temporal
+        "reference__pmid",                      # leakage axis
+        "reference__date",                      # temporal split
     ],
 }
 
@@ -504,8 +509,8 @@ CORE_TCELL: dict[str, list[str]] = {
         "epitope__modifications",
     ],
     "antigeno_del_ensayo": [
-        "assay_antigen__name",                  # lo que se probo de verdad
-        "assay_antigen__epitope_relation",      # hallazgo S: filtro a decidir
+        "assay_antigen__name",                  # what was really tested
+        "assay_antigen__epitope_relation",      # finding S: a filter to decide
     ],
     "proteina_madre": [
         "epitope__molecule_parent_iri",
@@ -521,135 +526,137 @@ CORE_TCELL: dict[str, list[str]] = {
         "mhc_restriction__evidence_code",       # 26,7 % 'MHC binding prediction'
     ],
     "ensayo": [
-        # Retiradas el 27 nov por decision de Laura: `assay__method` (20
-        # valores) y `assay__response_measured` (77). Estaban al 100 % de
-        # relleno y eran lo unico que separaba inmunogenicidad de union dentro
-        # de `tcell` —hay 4.006 filas de `qualitative binding` y 3.963 de
-        # `multimer/tetramer`, que miden union y no respuesta funcional—, de
-        # modo que tras quitarlas esas filas quedan indistinguibles. Decision
-        # consciente: no se filtra por ellas y no se conservan. Recuperables
-        # re-extrayendo del CSV crudo o con `--columns full`.
+        # Withdrawn on 27 Nov by Laura's decision: `assay__method` (20 values)
+        # and `assay__response_measured` (77). They were 100 % filled and were
+        # the only thing separating immunogenicity from binding inside `tcell`
+        # —there are 4,006 rows of `qualitative binding` and 3,963 of
+        # `multimer/tetramer`, which measure binding and not a functional
+        # response—, so once they are gone those rows are indistinguishable. A
+        # conscious decision: they are not filtered on and they are not kept.
+        # Recoverable by re-extracting from the raw CSV or with `--columns full`.
         "assay__qualitative_measurement",
-        # Retiradas tambien `assay__number_of_subjects_positive` (27,7 % de
-        # relleno) y `__tested` (29,1 %): eran la etiqueta graduada y no se usa.
+        # Also withdrawn: `assay__number_of_subjects_positive` (27.7 % fill) and
+        # `__tested` (29.1 %): they were the graded label and it is not used.
     ],
     "contexto": [
         "host__name",
-        "first_immunogen__object_type",         # inmunogenicidad natural vs inducida
+        "first_immunogen__object_type",         # natural vs induced immunogenicity
     ],
     "publicacion": [
         "reference__pmid",
-        # `reference__submission_id` retirada: 0,4 % de relleno (103 filas).
+        # `reference__submission_id` withdrawn: 0.4 % fill (103 rows).
         "reference__date",
     ],
 }
 
 # --------------------------------------------------------------------------- #
-# FILTRADO DE FILAS. Unico filtro que este script aplica, y solo porque no hay
-# ninguna decision cientifica que tomar: un objeto que no es un peptido lineal
-# no puede ser un ejemplo de este problema.
+# ROW FILTERING. The only filter this script applies, and only because there is
+# no scientific decision to take: an object that is not a linear peptide cannot
+# be an example of this problem.
 #
-#   * `epitope__object_type`: ya es 100 % 'Linear peptide' porque la consulta a
-#     IEDB lo filtra en origen. Aqui funciona como ASERCION: si apareciera otra
-#     cosa, es que la descarga no es la que creemos.
-#   * `assay_antigen__object_type` (solo `tcell_export`): este SI muerde. En
-#     H2-K hay 519 filas cuyo antigeno es un `Organism` entero, 271 una
-#     proteina y 168 una celula tumoral. Contar esas filas como positivos de
-#     peptido falsea el recuento.
+#   * `epitope__object_type`: it is already 100 % 'Linear peptide' because the
+#     query to IEDB filters it at source. Here it works as an ASSERTION: if
+#     something else appeared, the download is not the one we believe.
+#   * `assay_antigen__object_type` (only `tcell_export`): this one DOES bite. In
+#     H2-K there are 519 rows whose antigen is a whole `Organism`, 271 a protein
+#     and 168 a tumour cell. Counting those rows as peptide positives falsifies
+#     the count.
 #
-# Lo que NO se filtra, a proposito, porque es una decision abierta (§0.6.8.3):
-# `assay_antigen__epitope_relation` (el 9,30 % no es `Epitope`) y el valor
-# cualitativo. Los negativos se conservan: hacen falta para contar cuantos
-# positivos aporta cada tipo de ensayo, y la elucion no produce ninguno.
+# What is NOT filtered, on purpose, because it is an open decision (§0.6.8.3):
+# `assay_antigen__epitope_relation` (9.30 % is not `Epitope`) and the
+# qualitative value. The negatives are kept: they are needed to count how many
+# positives each assay type contributes, and elution produces none.
 #
-# TAMPOCO se filtra por tipo de ensayo. Se conserva `assay__method` para poder
-# contar positivos por tipo, y se descarta `assay__response_measured`: era el
-# discriminador mas limpio entre presentacion y union, pero decision de Laura
-# del 25 nov es no distinguir ahora que se mide.
+# NOR is there any filtering by assay type. `assay__method` is kept so positives
+# can be counted by type, and `assay__response_measured` is dropped: it was the
+# cleanest discriminator between presentation and binding, but Laura's decision
+# of 25 Nov is not to distinguish what is measured for now.
 # --------------------------------------------------------------------------- #
 LINEAR_PEPTIDE = "Linear peptide"
-# Decision de Laura del 27 nov: la condicion es la MISMA en los dos exports,
-# `epitope__object_type == "Linear peptide"`, y nada mas.
+# Laura's decision of 27 Nov: the condition is the SAME in both exports,
+# `epitope__object_type == "Linear peptide"`, and nothing else.
 #
-# `assay_antigen__object_type` SE RETIRA de `tcell`, donde filtraba hasta el
-# 27 nov. Quitaba las filas cuyo antigeno del ensayo es un organismo entero,
-# una proteina o una celula tumoral (187 de 1.303 en H2-IE; 10.482 en el
-# conjunto). La columna se conserva en `full` y la decision queda abierta
-# junto con `assay_antigen__epitope_relation`, que mide lo mismo con mas
-# detalle (hallazgo S).
+# `assay_antigen__object_type` IS WITHDRAWN from `tcell`, where it filtered
+# until 27 Nov. It removed the rows whose assay antigen is a whole organism, a
+# protein or a tumour cell (187 of 1,303 in H2-IE; 10,482 over the whole). The
+# column is kept in `full` and the decision stays open along with
+# `assay_antigen__epitope_relation`, which measures the same thing in more
+# detail (finding S).
 FILTER_OBJECT_TYPE: dict[str, list[str]] = {
     "mhc": ["epitope__object_type"],
     "tcell": ["epitope__object_type"],
 }
 
-# Los 20 aminoacidos canonicos. Un `epitope__name` con cualquier otra letra no
-# es un peptido simple: hay entradas del tipo `GPPGPAGPAGERGEQG + HYL(P3)` que
-# ninguna representacion de secuencia puede tratar.
+# The 20 canonical amino acids. An `epitope__name` with any other letter is not
+# a simple peptide: there are entries of the form `GPPGPAGPAGERGEQG + HYL(P3)`
+# that no sequence representation can handle.
 CANONICAL_AA = set("ACDEFGHIKLMNPQRSTVWY")
 
-# Especie propia de cada rama del arbol de directorios. Se compara contra
-# `epitope__species`, que es el taxon agregado y por tanto agrupa las cepas.
+# The species proper to each branch of the directory tree. It is compared
+# against `epitope__species`, which is the aggregated taxon and therefore groups
+# the strains.
 SELF_SPECIES = {"human": "Homo sapiens", "mouse": "Mus musculus"}
 
 # --------------------------------------------------------------------------- #
-# Alelos artificiales. Un mutante puntual como `HLA-B*27:05 C67S mutant` o
-# `HLA-A*02:01 K66A mutant` es una molecula construida en laboratorio para
-# estudiar el surco: no existe en ninguna persona ni en ningun raton. Y la
-# mutacion esta justo en las posiciones que deciden la especificidad, porque
-# ese es el proposito del experimento, de modo que su repertorio es
-# deliberadamente distinto del silvestre.
+# Artificial alleles. A point mutant such as `HLA-B*27:05 C67S mutant` or
+# `HLA-A*02:01 K66A mutant` is a molecule built in a laboratory to study the
+# groove: it exists in no person and in no mouse. And the mutation is precisely
+# at the positions that decide the specificity, because that is the experiment's
+# purpose, so its repertoire is deliberately different from the wild type's.
 #
-# Medido sobre este dataset: el 86,3 % de los peptidos del mutante C67S de
-# HLA-B*27:09 NO estan en el repertorio del silvestre, y serian el 37 % de los
-# datos de ese alelo si se fundieran. Como el mutante no tiene pseudosecuencia
-# propia en la tabla de NetMHCpan, heredaria la del silvestre: se le ensenaria
-# al modelo que B*27:09 presenta peptidos que no presenta. No es ruido, es
-# corrupcion activa de la etiqueta.
+# Measured over this dataset: 86.3 % of the peptides of HLA-B*27:09's C67S
+# mutant are NOT in the wild type's repertoire, and they would be 37 % of that
+# allele's data if they were merged. Since the mutant has no pseudosequence of
+# its own in NetMHCpan's table, it would inherit the wild type's: the model
+# would be taught that B*27:09 presents peptides it does not present. That is
+# not noise, it is active corruption of the label.
 #
-# Cuesta 6.930 filas, el 0,35 %, y el 98,9 % de ellas son dos alelos de un
-# solo estudio cada uno. Decision de Laura del 25 nov.
+# It costs 6,930 rows, 0.35 %, and 98.9 % of them are two alleles from a single
+# study each. Laura's decision of 25 Nov.
 #
-# NO se filtran en cambio las etiquetas de baja resolucion (`HLA-DR` pelado,
-# `HLA-A2`, `HLA-DRB1`, `H2-k class I`): son 211.598 filas, el 10,76 %, muy
-# concentradas en clase II (HLA-DR perderia el 45,14 %), y son datos reales
-# aunque el alelo no este resuelto. Decision de Laura del 25 nov: conservarlas.
+# The low-resolution labels are NOT filtered, on the other hand (bare `HLA-DR`,
+# `HLA-A2`, `HLA-DRB1`, `H2-k class I`): they are 211,598 rows, 10.76 %, heavily
+# concentrated in class II (HLA-DR would lose 45.14 %), and they are real data
+# even if the allele is not resolved. Laura's decision of 25 Nov: keep them.
 # --------------------------------------------------------------------------- #
-RE_ALELO_MUTANTE = re.compile(r"\bmutant\b", re.IGNORECASE)
+RE_MUTANT_ALLELE = re.compile(r"\bmutant\b", re.IGNORECASE)
 
-# Columnas exentas de la exigencia de completitud. `reference__pmid` esta vacio
-# en los envios directos a IEDB, que no tienen publicacion asociada: son datos
-# legitimos y su ausencia de referencia no descalifica la medida. Decision de
-# Laura del 25 nov. El resto de columnas si tienen que estar rellenas: un
-# epitopo sin coordenadas en su proteina no se puede situar, y tenemos el
-# accession precisamente para poder situarlo.
-COMPLETITUD_EXENTAS = {"reference__pmid"}
-
-# --------------------------------------------------------------------------- #
-# Filtros de fila del nucleo (`--columns core`), decididos por Laura el 25 nov
-# tras revisar H2-D. Cada uno elimina filas que no pueden ser un ejemplo valido:
-#
-#   1. `epitope__modifications` no vacio  -> FUERA. Un peptido oxidado o
-#      acetilado no es la misma molecula, y su secuencia de aminoacidos no
-#      recoge la diferencia: entraria como si fuera el peptido sin modificar.
-#      La columna se usa para filtrar y NO se conserva.
-#   2. `epitope__name` no canonico        -> FUERA. No es un peptido simple.
-#   3. `epitope__molecule_parent_iri` vacio -> FUERA. Sin accession no se puede
-#      recuperar la proteina madre ni generar senuelos del mismo proteoma.
-#   4. `epitope__species` no es la propia -> FUERA. Se conserva solo
-#      `Homo sapiens` en las familias humanas y `Mus musculus` en las murinas.
-#      Cuesta poco: en ligando eluido solo el 0,50 % de los positivos era de
-#      otro organismo (hallazgo V).
-#
-# Estos cuatro NO se aplican con `--columns full`, que sigue siendo el
-# inventario completo sin filtrar.
-# --------------------------------------------------------------------------- #
+# Columns exempt from the completeness requirement. `reference__pmid` is empty
+# in the direct submissions to IEDB, which have no associated publication: they
+# are legitimate data and the absence of a reference does not disqualify the
+# measurement. Laura's decision of 25 Nov. The remaining columns DO have to be
+# filled: an epitope with no coordinates in its protein cannot be placed, and we
+# have the accession precisely in order to place it.
+COMPLETENESS_EXEMPT = {"reference__pmid"}
 
 # --------------------------------------------------------------------------- #
-# Columnas descartadas, con el motivo. Se registra en el manifiesto para que la
-# decision quede documentada y sea revisable, no solo ejecutada.
+# The core's row filters (`--columns core`), decided by Laura on 25 Nov after
+# reviewing H2-D. Each removes rows that cannot be a valid example:
+#
+#   1. `epitope__modifications` non-empty -> OUT. An oxidised or acetylated
+#      peptide is not the same molecule, and its amino-acid sequence does not
+#      capture the difference: it would enter as if it were the unmodified
+#      peptide. The column is used to filter and is NOT kept.
+#   2. `epitope__name` non-canonical      -> OUT. It is not a simple peptide.
+#   3. `epitope__molecule_parent_iri` empty -> OUT. Without the accession the
+#      parent protein cannot be retrieved nor decoys generated from the same
+#      proteome.
+#   4. `epitope__species` is not the proper one -> OUT. Only `Homo sapiens` is
+#      kept in the human families and `Mus musculus` in the murine ones. It
+#      costs little: in eluted ligand only 0.50 % of the positives came from
+#      another organism (finding V).
+#
+# These four are NOT applied with `--columns full`, which remains the complete
+# unfiltered inventory.
+# --------------------------------------------------------------------------- #
+
+# --------------------------------------------------------------------------- #
+# The columns dropped, with the reason. It is recorded in the manifest so the
+# decision is documented and reviewable, not just executed. The reason strings
+# stay in Spanish: they are written into the manifest.
 # --------------------------------------------------------------------------- #
 DROP_REASONS: dict[str, str] = {
-    # Constantes por construccion de la consulta.
+    # Constant by the query's construction.
     "epitope__object_type": (
         "constante 'Linear peptide': la consulta ya filtra "
         "epitope__object_type=eq.Linear peptide en los dos perfiles"
@@ -657,9 +664,10 @@ DROP_REASONS: dict[str, str] = {
     "mhc_restriction__class": (
         "constante ('I' o 'II'): la fija la consulta y se deriva del directorio"
     ),
-    # Duplicados IRI de una columna legible que si se conserva. Se conservan en
-    # cambio los IRI de molecula y de molecula madre, porque llevan el accession
-    # de UniProt/NCBI, que es informacion y no un identificador de ontologia.
+    # IRI duplicates of a readable column that IS kept. The molecule and parent
+    # molecule IRIs are kept, on the other hand, because they carry the
+    # UniProt/NCBI accession, which is information and not an ontology
+    # identifier.
     "assay__iri": "IRI de ontologia; se conserva assay__method / __response_measured",
     "assay_id__iedb_iri": "URL derivable de assay_id",
     "epitope__iri": "vacia en todas las familias comprobadas",
@@ -688,19 +696,33 @@ _DROP_BLOCK_REASON = (
     "bloque de antigeno administrado con relleno residual (<1,5 %) y sin uso previsto; "
     "recuperable re-descargando, el CSV crudo se conserva"
 )
-# Bloques completos que no se conservan en mhc_export: describen el antigeno
-# administrado in vivo o in vitro, que en un ensayo de elucion es irrelevante
-# (el peptido se eluyo del MHC, no se administro).
+# Whole blocks not kept in mhc_export: they describe the antigen administered
+# in vivo or in vitro, which in an elution assay is irrelevant (the peptide was
+# eluted from the MHC, it was not administered).
 DROP_PREFIXES_MHC = ("in_vivo_antigen__", "in_vitro_process__")
 
 
 def _git_commit(repo: Path) -> str | None:
+    """The commit AND the tree's state: §19 asks for both.
+
+    Returning the bare hash with a modified tree points at code that is not the
+    one that ran, and whoever reproduces from that commit will not see the
+    changes.
+    """
     try:
         out = subprocess.run(
             ["git", "-C", str(repo), "rev-parse", "HEAD"],
             capture_output=True, text=True, timeout=10,
         )
-        return out.stdout.strip() or None
+        h = out.stdout.strip()
+        if not h:
+            return None
+        dirty = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain",
+             "--untracked-files=no"],
+            capture_output=True, text=True, timeout=10,
+        )
+        return h + ("-sucio" if dirty.stdout.strip() else "")
     except Exception:
         return None
 
@@ -714,15 +736,15 @@ def _sha256(path: Path, buf: int = 1 << 20) -> str:
 
 
 def _flatten(groups: dict[str, list[str]]) -> list[str]:
-    """Aplana los bloques a una lista ordenada, abortando si hay duplicados."""
+    """Flattens the blocks into an ordered list, aborting if there are duplicates."""
     seen: dict[str, str] = {}
     out: list[str] = []
     for block, cols in groups.items():
         for col in cols:
             if col in seen:
                 raise SystemExit(
-                    f"columna duplicada en la lista curada: {col!r} "
-                    f"en los bloques {seen[col]!r} y {block!r}"
+                    f"duplicated column in the curated list: {col!r} "
+                    f"in blocks {seen[col]!r} and {block!r}"
                 )
             seen[col] = block
             out.append(col)
@@ -747,7 +769,7 @@ def _drop_reason(col: str, kind: str) -> str:
 
 
 def _count_csv_rows(path: Path) -> int:
-    """Cuenta filas de datos respetando comillas y saltos de linea embebidos."""
+    """Counts data rows, honouring quotes and embedded newlines."""
     n = 0
     for chunk in pd.read_csv(
         path, usecols=[0], dtype=str, chunksize=200_000, low_memory=False
@@ -771,15 +793,15 @@ def slim_one(
     only_canonical: bool = False,
     require_accession: bool = False,
     drop_mutant_alleles: bool = False,
-    proteomas: dict[str, str] | None = None,
+    proteomes: dict[str, str] | None = None,
 ) -> dict:
-    """Proyecta un CSV crudo sobre la lista curada del perfil `profile`.
+    """Projects a raw CSV onto the curated list of the `profile`.
 
-    Con `--columns core` aplica ademas los TRES filtros de fila del nucleo, los
-    mismos en `mhc` y en `tcell`: objeto `Linear peptide` (asercion), valor
-    cualitativo positivo y especie del epitopo igual a la propia. Los otros
-    cinco son opcionales y vienen desactivados. Se registra cuantas filas quita
-    cada condicion y con que valores.
+    With `--columns core` it also applies the core's THREE row filters, the same
+    in `mhc` and in `tcell`: object `Linear peptide` (an assertion), a positive
+    qualitative value and an epitope species equal to the proper one. The other
+    five are optional and come switched off. How many rows each condition
+    removes, and with which values, is recorded.
     """
     if profile == "core":
         groups = CORE_MHC if kind == "mhc" else CORE_TCELL
@@ -794,7 +816,7 @@ def slim_one(
     keep = [c for c in wanted if c in header_set]
     missing = [c for c in wanted if c not in header_set]
 
-    # Columnas que hacen falta para filtrar aunque no se conserven.
+    # Columns needed in order to filter even though they are not kept.
     filt_cols = (
         [c for c in FILTER_OBJECT_TYPE[kind] if c in header_set]
         if filter_linear else []
@@ -823,16 +845,16 @@ def slim_one(
 
     if len(df) != n_in:
         raise SystemExit(
-            f"ABORTADO: {src} tenia {n_in} filas y la lectura dio {len(df)}. "
-            "La proyeccion de columnas no debe alterar el numero de filas."
+            f"ABORTED: {src} had {n_in} rows and the read gave {len(df)}. "
+            "The column projection must not alter the number of rows."
         )
 
-    # Filtrado de filas: objeto no peptidico.
-    filtros: dict[str, dict] = {}
+    # Row filtering: a non-peptide object.
+    filters: dict[str, dict] = {}
     for col in filt_cols:
         vc = df[col].fillna("(vacio)").value_counts()
         mask = df[col] == LINEAR_PEPTIDE
-        filtros[col] = {
+        filters[col] = {
             "condicion": f'== "{LINEAR_PEPTIDE}"',
             "filas_antes": int(len(df)),
             "filas_eliminadas": int((~mask).sum()),
@@ -842,27 +864,27 @@ def slim_one(
         }
         df = df[mask]
 
-    def _apply(nombre: str, mask: pd.Series, col: str | None, condicion: str) -> None:
-        """Aplica un filtro de fila y registra que quito y con que valores."""
+    def _apply(name: str, mask: pd.Series, col: str | None, condition: str) -> None:
+        """Applies a row filter and records what it removed and with which values."""
         nonlocal df
-        quitadas = int((~mask).sum())
+        removed = int((~mask).sum())
         reg: dict = {
-            "condicion": condicion,
+            "condicion": condition,
             "filas_antes": int(len(df)),
-            "filas_eliminadas": quitadas,
+            "filas_eliminadas": removed,
         }
-        if col is not None and quitadas:
+        if col is not None and removed:
             vc = df.loc[~mask, col].fillna("(vacio)").value_counts()
             reg["valores_eliminados"] = {str(k): int(v) for k, v in vc.head(25).items()}
-        filtros[nombre] = reg
+        filters[name] = reg
         df = df[mask]
 
     if profile == "core":
-        # --- Opcionales, desactivados por omision desde el 27 nov 2026. ---
+        # --- Optional, switched off by default since 27 Nov 2026. ---
         if drop_modified and "epitope__modifications" in df.columns:
             _apply(
                 "epitope__modifications", df["epitope__modifications"].isna(),
-                "epitope__modifications", "vacio (sin modificacion quimica)",
+                "epitope__modifications", "vacio (sin modificacion quimica)",  # noqa: E501
             )
         if only_canonical and "epitope__name" in df.columns:
             _apply(
@@ -877,7 +899,7 @@ def slim_one(
                 df["epitope__molecule_parent_iri"].notna(),
                 None, "no vacio (hay accession de proteina madre)",
             )
-        # --- Nucleo: especie propia. ---
+        # --- The core: the proper species. ---
         if self_species and "epitope__species" in df.columns:
             _apply(
                 "epitope__species",
@@ -886,102 +908,103 @@ def slim_one(
                 ),
                 "epitope__species", f'contiene "{self_species}"',
             )
-        # Opcional: alelos artificiales fuera.
+        # Optional: artificial alleles out.
         if drop_mutant_alleles and "mhc_restriction__name" in df.columns:
             _apply(
                 "mhc_restriction__name",
                 ~df["mhc_restriction__name"].fillna("").str.contains(
-                    RE_ALELO_MUTANTE
+                    RE_MUTANT_ALLELE
                 ),
                 "mhc_restriction__name", "no es un mutante puntual de laboratorio",
             )
-        # --- Nucleo de `tcell`: el peptido que se midio de verdad. ---------
+        # --- `tcell`'s core: the peptide that was really measured. ---------
         #
-        # En `tcell_export` la secuencia anotada en `epitope__name` no siempre
-        # es la que se probo: `assay_antigen__epitope_relation` dice cual es la
-        # relacion entre las dos. Medido sobre las 11 familias, el 23,4 % de
-        # las filas NO es `Epitope`. Dos ejemplos reales de H2-D:
+        # In `tcell_export` the sequence annotated in `epitope__name` is not
+        # always the one that was tested: `assay_antigen__epitope_relation` says
+        # what the relation between the two is. Measured over the 11 families,
+        # 23.4 % of the rows are NOT `Epitope`. Two real examples from H2-D:
         #
-        #   rel=Structurally Related  epitope__name=FQDENYLYL  antigeno=YFIENYLEL
-        #   rel=Source Antigen        epitope__name=FSHHNIIRL  antigeno=Eph receptor A2
+        #   rel=Structurally Related  epitope__name=FQDENYLYL  antigen=YFIENYLEL
+        #   rel=Source Antigen        epitope__name=FSHHNIIRL  antigen=Eph receptor A2
         #
-        # En el primero se midio OTRO peptido; en el segundo, la proteina
-        # entera. Tomar `epitope__name` como la secuencia probada etiqueta un
-        # peptido con el resultado de un experimento que midio otra cosa.
+        # In the first ANOTHER peptide was measured; in the second, the whole
+        # protein. Taking `epitope__name` as the sequence tested labels a
+        # peptide with the result of an experiment that measured something else.
         #
-        # Decision de Laura del 27 nov: no descartar sin mas, sino CORREGIR la
-        # secuencia cuando se puede. Si `assay_antigen__name` es una secuencia
-        # peptidica canonica, pasa a ser el peptido de la fila; si es un nombre
-        # de proteina o de organismo, la fila no puede ser un ejemplo de
-        # peptido y se descarta. Recupera 1.829 de las 5.556 filas afectadas y
-        # sube el conservado del 76,6 % al 84,3 %.
+        # Laura's decision of 27 Nov: do not simply discard, but CORRECT the
+        # sequence where possible. If `assay_antigen__name` is a canonical
+        # peptide sequence, it becomes the row's peptide; if it is the name of a
+        # protein or of an organism, the row cannot be a peptide example and it
+        # is discarded. It recovers 1,829 of the 5,556 rows affected and raises
+        # what is kept from 76.6 % to 84.3 %.
         if kind == "tcell" and "assay_antigen__epitope_relation" in df.columns:
             rel = df["assay_antigen__epitope_relation"].fillna("")
-            antigeno = df.get("assay_antigen__name", pd.Series("", index=df.index))
-            limpio = antigeno.fillna("").str.strip().str.upper()
-            es_peptido = limpio.map(
+            antigen = df.get("assay_antigen__name", pd.Series("", index=df.index))
+            clean = antigen.fillna("").str.strip().str.upper()
+            is_peptide = clean.map(
                 lambda s: bool(s) and 5 <= len(s) <= 60 and set(s) <= CANONICAL_AA
             )
-            corregible = (rel != "Epitope") & es_peptido
+            correctable = (rel != "Epitope") & is_peptide
             df["peptido_origen"] = np.where(
                 rel == "Epitope", "epitope__name",
-                np.where(corregible, "assay_antigen__name", "descartada"),
+                np.where(correctable, "assay_antigen__name", "descartada"),
             )
-            n_corr = int(corregible.sum())
-            df.loc[corregible, "epitope__name"] = limpio[corregible]
-            # Al cambiar la secuencia, las coordenadas anotadas dejan de
-            # corresponder: un peptido estructuralmente relacionado no esta en
-            # la misma posicion. Arrastrarlas situaria el peptido donde no
-            # esta, que es peor que no tenerlas. Pero tampoco hay que tirarlas:
-            # si el peptido nuevo ESTA en la misma proteina madre, sus
-            # coordenadas se RECALCULAN. Medido sobre las 11 familias: de 1.829
-            # peptidos corregidos, 441 se localizan en su proteina madre y
-            # 1.352 no (variantes estructurales que no estan en esa proteina).
-            # Los que no se localizan quedan sin coordenadas y caen despues por
-            # el filtro de coordenadas del nucleo.
-            recalculadas = 0
-            tiene_coords = all(
+            n_corr = int(correctable.sum())
+            df.loc[correctable, "epitope__name"] = clean[correctable]
+            # When the sequence changes, the annotated coordinates stop
+            # corresponding: a structurally related peptide is not at the same
+            # position. Dragging them along would place the peptide where it is
+            # not, which is worse than not having them. But neither should they
+            # be thrown away: if the new peptide IS in the same parent protein,
+            # its coordinates are RECOMPUTED. Measured over the 11 families: of
+            # 1,829
+            # corrected peptides, 441 are located in their parent protein and
+            # 1,352 are not (structural variants that are not in that protein).
+            # The ones not located are left with no coordinates and fall
+            # afterwards through the core's coordinate filter.
+            recomputed = 0
+            has_coords = all(
                 c in df.columns for c in
                 ("epitope__starting_position", "epitope__ending_position")
             )
-            if tiene_coords:
-                df.loc[corregible, "epitope__starting_position"] = None
-                df.loc[corregible, "epitope__ending_position"] = None
-                if proteomas and "epitope__molecule_parent_iri" in df.columns:
-                    for i in df.index[corregible]:
+            if has_coords:
+                df.loc[correctable, "epitope__starting_position"] = None
+                df.loc[correctable, "epitope__ending_position"] = None
+                if proteomes and "epitope__molecule_parent_iri" in df.columns:
+                    for i in df.index[correctable]:
                         iri = df.at[i, "epitope__molecule_parent_iri"]
                         if not isinstance(iri, str):
                             continue
-                        seq = proteomas.get(iri.rsplit("/", 1)[-1])
+                        seq = proteomes.get(iri.rsplit("/", 1)[-1])
                         if not seq:
                             continue
                         pep = df.at[i, "epitope__name"]
                         p = seq.find(pep)
                         if p < 0:
                             continue
-                        # Coordenadas de IEDB: base 1 e inclusivas.
+                        # IEDB's coordinates: 1-based and inclusive.
                         df.at[i, "epitope__starting_position"] = str(p + 1)
                         df.at[i, "epitope__ending_position"] = str(p + len(pep))
-                        recalculadas += 1
+                        recomputed += 1
             _apply(
                 "assay_antigen__epitope_relation",
-                (rel == "Epitope") | corregible,
+                (rel == "Epitope") | correctable,
                 "assay_antigen__epitope_relation",
                 ('== "Epitope", o la secuencia se corrige con assay_antigen__name '
                  "cuando este es un peptido canonico"),
             )
-            filtros["assay_antigen__epitope_relation"].update({
+            filters["assay_antigen__epitope_relation"].update({
                 "peptidos_corregidos": n_corr,
-                "coordenadas_recalculadas": recalculadas,
+                "coordenadas_recalculadas": recomputed,
                 "nota": ("al corregir la secuencia las coordenadas se recalculan "
                          "localizando el peptido nuevo en su proteina madre; si no "
                          "esta, quedan vacias y la fila cae por el filtro de "
                          "coordenadas"),
             })
 
-        # --- Nucleo: solo positivos. Los negativos no se usan en este
-        #     proyecto. Admite `Positive` y sus variantes High / Intermediate
-        #     / Low sin distinguirlas.
+        # --- The core: positives only. The negatives are not used in this
+        #     project. It admits `Positive` and its High / Intermediate / Low
+        #     variants without distinguishing them.
         if only_positives and "assay__qualitative_measurement" in df.columns:
             _apply(
                 "assay__qualitative_measurement",
@@ -990,17 +1013,17 @@ def slim_one(
                 ),
                 "assay__qualitative_measurement", 'empieza por "Positive"',
             )
-        # --- Nucleo: el epitopo tiene que estar SITUADO en su proteina. -----
+        # --- The core: the epitope has to be PLACED in its protein. ---------
         #
-        # Decision de Laura del 27 nov: `epitope__starting_position` y
-        # `__ending_position` no pueden estar vacias. Una fila que no dice
-        # donde esta el epitopo no se puede convertir en ventana ni centrar en
-        # un fragmento, de modo que no es un ejemplo utilizable.
+        # Laura's decision of 27 Nov: `epitope__starting_position` and
+        # `__ending_position` cannot be empty. A row that does not say where the
+        # epitope is cannot be turned into a window nor centred in a fragment,
+        # so it is not a usable example.
         #
-        # Cuesta poco en `mhc`: 1.263 filas de 2.154.251 (0,1 %), con H2-L
-        # (9,1 %) y H2-IE (3,9 %) como unicas familias donde se nota. En
-        # `tcell` cuesta mas (12,9 %) porque arrastra los peptidos corregidos
-        # que no se pudieron relocalizar.
+        # It costs little in `mhc`: 1,263 rows of 2,154,251 (0.1 %), with H2-L
+        # (9.1 %) and H2-IE (3.9 %) the only families where it shows. In `tcell`
+        # it costs more (12.9 %) because it drags along the corrected peptides
+        # that could not be relocated.
         coord_cols = [
             c for c in ("epitope__starting_position", "epitope__ending_position")
             if c in df.columns
@@ -1013,52 +1036,53 @@ def slim_one(
                 "epitope__starting_position y __ending_position no vacias",
             )
 
-        # Opcional: ninguna celda vacia. Desactivado desde el 27 nov, y NO
-        # usarlo con `tcell`: alli se lleva el 100 % de las filas, porque
-        # `epitope__modifications` queda vacia por construccion tras el filtro
-        # de modificacion y `reference__submission_id` es la alternativa al
-        # `pmid` (nunca estan los dos). Medido en H2-IE: 115 de 115.
+        # Optional: no empty cell. Switched off since 27 Nov, and do NOT use it
+        # with `tcell`: there it takes 100 % of the rows, because
+        # `epitope__modifications` is empty by construction after the
+        # modification filter and `reference__submission_id` is the alternative
+        # to the `pmid` (the two are never both there). Measured in H2-IE:
+        # 115 of 115.
         if require_complete:
-            presentes = [
+            present = [
                 c for c in keep
-                if c in df.columns and c not in COMPLETITUD_EXENTAS
+                if c in df.columns and c not in COMPLETENESS_EXEMPT
             ]
-            incompletas = df[presentes].isna().any(axis=1)
-            vacios_por_col = {
-                c: int(df.loc[incompletas, c].isna().sum())
-                for c in presentes
-                if int(df.loc[incompletas, c].isna().sum())
+            incomplete = df[present].isna().any(axis=1)
+            empty_per_col = {
+                c: int(df.loc[incomplete, c].isna().sum())
+                for c in present
+                if int(df.loc[incomplete, c].isna().sum())
             }
             _apply(
-                "_completitud", ~incompletas, None,
+                "_completitud", ~incomplete, None,
                 "ninguna columna conservada vacia, salvo "
-                + ", ".join(sorted(COMPLETITUD_EXENTAS)),
+                + ", ".join(sorted(COMPLETENESS_EXEMPT)),
             )
-            if vacios_por_col:
-                filtros["_completitud"]["vacios_por_columna"] = vacios_por_col
+            if empty_per_col:
+                filters["_completitud"]["vacios_por_columna"] = empty_per_col
 
-    # Orden estable, el de la lista curada. `peptido_origen` no viene de IEDB:
-    # la genera la correccion de secuencia de `tcell`, y va al final para que
-    # el orden de las columnas de IEDB no dependa de si se aplico o no.
-    salida_cols = keep + [c for c in ("peptido_origen",) if c in df.columns]
-    df = df.reset_index(drop=True)[salida_cols]
+    # A stable order, the curated list's. `peptido_origen` does not come from
+    # IEDB: it is generated by `tcell`'s sequence correction, and it goes last so
+    # the order of IEDB's columns does not depend on whether it was applied.
+    out_cols = keep + [c for c in ("peptido_origen",) if c in df.columns]
+    df = df.reset_index(drop=True)[out_cols]
 
     dst_dir.mkdir(parents=True, exist_ok=True)
     stem = src.stem + "_slim"
-    # El Parquet es el artefacto de trabajo (tipado, columnar, ~10x mas
-    # pequeno). El CSV es la copia inspeccionable a mano, y se emite siempre
-    # que `out_format` lo pida porque leer el dato con los ojos es parte de
-    # decidir los filtros que quedan abiertos.
-    escritos: list[Path] = []
+    # The Parquet is the working artefact (typed, columnar, ~10x smaller). The
+    # CSV is the hand-inspectable copy, and it is emitted whenever `out_format`
+    # asks for it, because reading the data with one's eyes is part of deciding
+    # the filters that remain open.
+    written: list[Path] = []
     if out_format in ("parquet", "both"):
         d = dst_dir / f"{stem}.parquet"
         df.to_parquet(d, index=False, compression="zstd")
-        escritos.append(d)
+        written.append(d)
     if out_format in ("csv", "both"):
         d = dst_dir / f"{stem}.csv"
         df.to_csv(d, index=False)
-        escritos.append(d)
-    dst = escritos[0]
+        written.append(d)
+    dst = written[0]
 
     n = len(df)
     cols_info = {
@@ -1078,7 +1102,7 @@ def slim_one(
         "filas_entrada": n_in,
         "filas_salida": n,
         "filas_eliminadas": n_in - n,
-        "filtros_de_fila": filtros,
+        "filtros_de_fila": filters,
         "columnas_entrada": len(header),
         "columnas_salida": len(keep),
         "columnas_conservadas": cols_info,
@@ -1090,18 +1114,18 @@ def slim_one(
         "bytes_salida": dst.stat().st_size,
         "salidas": {
             str(d): {"sha256": _sha256(d), "bytes": d.stat().st_size}
-            for d in escritos
+            for d in written
         },
     }
 
 
 def census(out: Path, manifest: dict, max_card: int = 80) -> dict:
-    """Censo de valores de las columnas categoricas, agregado sobre las 11 familias.
+    """Census of the categorical columns' values, aggregated over the 11 families.
 
-    Es lo que hace falta para decidir los filtros que quedan abiertos: no se
-    puede elegir entre presentacion, union e inmunogenicidad sin ver cuantas
-    filas tiene cada `assay__method`, ni excluir las etiquetas circulares sin
-    ver el reparto de `mhc_restriction__evidence_code`.
+    It is what is needed to decide the filters that remain open: there is no
+    choosing between presentation, binding and immunogenicity without seeing how
+    many rows each `assay__method` has, nor excluding the circular labels
+    without seeing the distribution of `mhc_restriction__evidence_code`.
     """
     agg: dict[str, dict[str, dict[str, int]]] = {"mhc": {}, "tcell": {}}
     tot: dict[str, int] = {"mhc": 0, "tcell": 0}
@@ -1127,23 +1151,23 @@ def census(out: Path, manifest: dict, max_card: int = 80) -> dict:
                 continue
             cols[c] = dict(sorted(d.items(), key=lambda kv: -kv[1]))
         report[kind] = {"filas": tot[kind], "columnas": cols}
-        print(f"\n===== censo {kind}_export  (n={tot[kind]:,}) =====")
+        print(f"\n===== census {kind}_export  (n={tot[kind]:,}) =====")
         for c, d in cols.items():
-            print(f"\n[{c}]  {len(d)} valores")
+            print(f"\n[{c}]  {len(d)} values")
             for k, v in list(d.items())[:25]:
                 print(f"    {k[:62]:62s} {v:12,}  {100.0*v/tot[kind]:6.2f} %")
             if len(d) > 25:
-                print(f"    ... y {len(d)-25} valores mas (el manifiesto los tiene todos)")
+                print(f"    ... and {len(d)-25} more values (the manifest has them all)")
     return report
 
 
 def audit_dropped(raw: Path, sources: list[Path]) -> dict:
-    """Mide el relleno de las columnas DESCARTADAS sobre TODAS las familias.
+    """Measures the fill of the DROPPED columns over ALL the families.
 
-    Es la comprobacion de seguridad de este script: una columna vacia en H2-K
-    puede estar rellena en HLA-A o en clase II, de modo que mirar un solo
-    fichero no basta para decidir que se descarta. Cualquier columna descartada
-    con relleno apreciable es un error de curacion y hay que recuperarla.
+    It is this script's safety check: a column empty in H2-K may be filled in
+    HLA-A or in class II, so looking at a single file is not enough to decide
+    what gets dropped. Any dropped column with an appreciable fill is a curation
+    error and has to be recovered.
     """
     agg: dict[str, dict[str, int]] = {"mhc": {}, "tcell": {}}
     tot: dict[str, int] = {"mhc": 0, "tcell": 0}
@@ -1155,7 +1179,7 @@ def audit_dropped(raw: Path, sources: list[Path]) -> dict:
         dropped = [c for c in header if c not in kept]
         if not dropped:
             continue
-        print(f"  auditando {src.relative_to(raw)} ... ", end="", flush=True)
+        print(f"  auditing {src.relative_to(raw)} ... ", end="", flush=True)
         n = 0
         for ch in pd.read_csv(
             src, usecols=dropped, dtype=str, chunksize=300_000, low_memory=False
@@ -1164,7 +1188,7 @@ def audit_dropped(raw: Path, sources: list[Path]) -> dict:
             for c in dropped:
                 agg[kind][c] = agg[kind].get(c, 0) + int(ch[c].notna().sum())
         tot[kind] += n
-        print(f"{n:,} filas")
+        print(f"{n:,} rows")
 
     report: dict = {}
     for kind in ("mhc", "tcell"):
@@ -1179,93 +1203,95 @@ def audit_dropped(raw: Path, sources: list[Path]) -> dict:
                 for c, v in rows
             },
         }
-        print(f"\n### {kind}_export — columnas descartadas (n={N:,})")
-        vivas = [(c, v) for c, v in rows if v > 0]
-        muertas = [c for c, v in rows if v == 0]
-        for c, v in vivas:
+        print(f"\n### {kind}_export — dropped columns (n={N:,})")
+        alive = [(c, v) for c, v in rows if v > 0]
+        dead = [c for c, v in rows if v == 0]
+        for c, v in alive:
             print(f"  {c:54s} {100.0*v/N:8.3f} %  {v:12,}")
-        print(f"  vacias en TODAS las familias ({len(muertas)}): {', '.join(muertas)}")
+        print(f"  empty in ALL the families ({len(dead)}): {', '.join(dead)}")
     return report
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=(
-            "Proyecta los CSV crudos de IEDB sobre una lista curada de columnas. "
-            "No elimina filas ni aplica ningun filtro cientifico."
+            "Projects IEDB's raw CSVs onto a curated list of columns. "
+            "With --columns full it removes no row and applies no scientific filter."
         )
     )
     ap.add_argument("--raw", type=Path, default=None,
-                    help=("directorio de la descarga cruda (con manifest.json). No hace falta "
-                          "con --emit-csv o --census, que trabajan sobre la salida ya escrita."))
+                    help=("the raw download's directory (with manifest.json). Not needed "
+                          "with --emit-csv or --census, which work on the output already "
+                          "written."))
     ap.add_argument("--out", required=True, type=Path,
-                    help="directorio de salida; replica la estructura especie/clase/familia")
+                    help="output directory; replicates the species/class/family structure")
     ap.add_argument("--only", action="append", default=None,
-                    help="limita a una familia, p. ej. mouse/mhc-I/H2-K (repetible)")
+                    help="limit to one family, e.g. mouse/mhc-I/H2-K (repeatable)")
     ap.add_argument("--format", choices=("parquet", "csv", "both"), default="parquet",
-                    help=("formato de salida. Por omision 'both': el Parquet es el artefacto "
-                          "de trabajo y el CSV la copia inspeccionable a mano."))
+                    help=("output format. Only Parquet by default: it is the working "
+                          "artefact. The CSV is the hand-inspectable copy and is asked "
+                          "for explicitly."))
     ap.add_argument("--chunksize", type=int, default=200_000)
     ap.add_argument("--force", action="store_true",
-                    help="reprocesa ficheros ya presentes en el manifiesto de salida")
+                    help="reprocess files already present in the output manifest")
     ap.add_argument("--columns", choices=("core", "full"), default="core",
-                    help=("'core' (por omision) deja ~20 columnas por export: lo necesario "
-                          "para contar positivos, filtrar y construir ejemplos. 'full' deja "
-                          "la lista curada ancha (75 y 126 columnas)."))
+                    help=("'core' (the default) leaves ~20 columns per export: what is "
+                          "needed to count positives, filter and build examples. 'full' "
+                          "leaves the wide curated list (75 and 126 columns)."))
     ap.add_argument("--keep-nonpeptide", action="store_true",
-                    help=("NO filtra las filas cuyo objeto no es 'Linear peptide'. Por "
-                          "omision se filtran, porque un organismo o una celula tumoral no "
-                          "es un ejemplo de este problema."))
+                    help=("do NOT filter the rows whose object is not 'Linear peptide'. "
+                          "By default they are filtered, because an organism or a tumour "
+                          "cell is not an example of this problem."))
     ap.add_argument("--keep-negatives", action="store_true",
-                    help=("conserva los ensayos negativos. Por omision se filtran: no se usan "
-                          "en este proyecto y la elucion no produce ninguno."))
+                    help=("keep the negative assays. By default they are filtered out: "
+                          "they are not used in this project and elution produces none."))
     ap.add_argument("--require-complete", action="store_true",
-                    help=("exige que toda columna conservada este rellena en toda fila "
-                          "(salvo reference__pmid). Desactivado desde el 27 nov. NO "
-                          "usarlo con 'tcell': se lleva el 100 %% de las filas."))
+                    help=("require every kept column to be filled in every row (except "
+                          "reference__pmid). Switched off since 27 Nov. Do NOT use it "
+                          "with 'tcell': it takes 100 %% of the rows."))
     ap.add_argument("--allow-incomplete", action="store_true",
-                    help="obsoleto: la completitud ya no se aplica por omision. Se ignora.")
+                    help="obsolete: completeness is no longer applied by default. Ignored.")
     ap.add_argument("--drop-modified", action="store_true",
-                    help=("quita las filas con modificacion quimica en el epitopo "
-                          "(188.412 filas, 6,3 %%). Retirado del nucleo el 27 nov."))
+                    help=("remove the rows with a chemical modification in the epitope "
+                          "(188,412 rows, 6.3 %%). Withdrawn from the core on 27 Nov."))
     ap.add_argument("--only-canonical", action="store_true",
-                    help=("quita los epitope__name con letras fuera de los 20 "
-                          "aminoacidos canonicos (43 filas). Retirado el 27 nov."))
+                    help=("remove the epitope__name with letters outside the 20 canonical "
+                          "amino acids (43 rows). Withdrawn on 27 Nov."))
     ap.add_argument("--require-accession", action="store_true",
-                    help=("exige accession de proteina madre (quita 503.288 filas, de "
-                          "ellas 445.756 de HLA-DR). Retirado del nucleo el 27 nov: el "
-                          "paso de ventanas lo necesita y lo aplica alli."))
+                    help=("require a parent-protein accession (removes 503,288 rows, of "
+                          "them 445,756 from HLA-DR). Withdrawn from the core on 27 Nov: "
+                          "the window step needs it and applies it there."))
     ap.add_argument("--proteins", type=Path, default=None,
-                    help=("almacen de proteinas madre (parent_proteins.parquet). Solo se "
-                          "usa en 'tcell': permite RECALCULAR las coordenadas de los "
-                          "peptidos corregidos localizandolos en su proteina madre, en "
-                          "lugar de perderlos por el filtro de coordenadas."))
+                    help=("the parent-protein store (parent_proteins.parquet). Used only "
+                          "in 'tcell': it allows the coordinates of the corrected peptides "
+                          "to be RECOMPUTED by locating them in their parent protein, "
+                          "instead of losing them to the coordinate filter."))
     ap.add_argument("--drop-mutant-alleles", action="store_true",
-                    help=("quita los alelos mutantes de laboratorio (6.930 filas, "
-                          "0,35 %%). Retirado del nucleo el 27 nov."))
+                    help=("remove the laboratory mutant alleles (6,930 rows, 0.35 %%). "
+                          "Withdrawn from the core on 27 Nov."))
     ap.add_argument("--kind", choices=("mhc", "tcell", "ambos"), default="mhc",
-                    help=("que export procesar. Por omision solo 'mhc'. Desde el 27 nov "
-                          "'tcell' usa los mismos tres filtros que 'mhc' y es utilizable."))
+                    help=("which export to process. Only 'mhc' by default. Since 27 Nov "
+                          "'tcell' uses the same three filters as 'mhc' and is usable."))
     ap.add_argument("--emit-csv", action="store_true",
-                    help=("escribe el CSV equivalente al lado de cada Parquet ya existente, "
-                          "sin releer los CSV crudos. Para anadir la copia inspeccionable a "
-                          "una salida que se genero solo en Parquet."))
+                    help=("write the equivalent CSV beside each Parquet already there, "
+                          "without re-reading the raw CSVs. To add the inspectable copy to "
+                          "an output that was generated in Parquet only."))
     ap.add_argument("--census", action="store_true",
-                    help=("tras escribir, censa los valores de las columnas categoricas "
-                          "sobre las 11 familias y lo anota en el manifiesto"))
+                    help=("after writing, census the categorical columns' values over the "
+                          "11 families and record it in the manifest"))
     ap.add_argument("--audit-dropped", action="store_true",
-                    help=("mide el relleno de las columnas descartadas sobre TODAS las "
-                          "familias y lo anota en el manifiesto; es la comprobacion de "
-                          "que la lista curada no tira nada que este relleno en otra familia"))
+                    help=("measure the fill of the dropped columns over ALL the families "
+                          "and record it in the manifest; it is the check that the curated "
+                          "list throws away nothing that is filled in another family"))
     args = ap.parse_args()
 
     out: Path = args.out.resolve()
     raw: Path = (args.raw or args.out).resolve()
     if not raw.is_dir():
-        print(f"ERROR: no existe {raw}", file=sys.stderr)
+        print(f"ERROR: {raw} does not exist", file=sys.stderr)
         return 2
     if args.raw is not None and out == raw:
-        print("ERROR: --out no puede ser el mismo directorio que --raw", file=sys.stderr)
+        print("ERROR: --out cannot be the same directory as --raw", file=sys.stderr)
         return 2
 
     repo = Path(__file__).resolve().parents[3]
@@ -1275,7 +1301,7 @@ def main() -> int:
         manifest = json.loads(man_path.read_text())
     else:
         manifest = {
-            "generado_por": "data_pipeline/scripts/data_processing/slim_raw_export.py",
+            "generado_por": "data_pipeline/scripts/clean/slim_raw_export.py",
             "descarga_origen": str(raw),
             "formato": args.format,
             "perfil_columnas": args.columns,
@@ -1312,21 +1338,22 @@ def main() -> int:
 
     sources = sorted(raw.rglob("*_export_full.csv")) + sorted(raw.rglob("*_export.csv"))
     if not sources:
-        # Los modos que trabajan sobre la salida ya escrita no necesitan los
-        # CSV crudos, que estan archivados y comprimidos.
+        # The modes that work on the output already written do not need the raw
+        # CSVs, which are archived and compressed.
         if not (args.emit_csv or args.census):
-            print(f"ERROR: ningun *_export*.csv bajo {raw}", file=sys.stderr)
+            print(f"ERROR: no *_export*.csv under {raw}", file=sys.stderr)
             return 2
-        print(f"(sin CSV crudos bajo {raw}: se trabaja solo sobre la salida ya escrita)")
+        print(f"(no raw CSVs under {raw}: working only on the output already "
+              f"written)")
 
-    proteomas: dict[str, str] | None = None
+    proteomes: dict[str, str] | None = None
     if args.proteins is not None:
         if not args.proteins.exists():
-            print(f"ERROR: no existe {args.proteins}", file=sys.stderr)
+            print(f"ERROR: {args.proteins} does not exist", file=sys.stderr)
             return 2
         _p = pd.read_parquet(args.proteins, columns=["accession", "secuencia"])
-        proteomas = dict(zip(_p["accession"], _p["secuencia"].astype(str).str.upper()))
-        print(f"almacen de proteinas: {len(proteomas):,} secuencias")
+        proteomes = dict(zip(_p["accession"], _p["secuencia"].astype(str).str.upper()))
+        print(f"protein store: {len(proteomes):,} sequences")
 
     tot_in = tot_out = 0
     tot_rows = 0
@@ -1337,13 +1364,13 @@ def main() -> int:
             continue
         key = str(rel)
         if key in manifest["ficheros"] and not args.force:
-            print(f"[salta] {key} (ya en el manifiesto; --force para rehacer)")
+            print(f"[skip ] {key} (already in the manifest; --force to redo)")
             continue
 
         kind = "tcell" if "tcell" in src.name else "mhc"
         if args.kind != "ambos" and kind != args.kind:
             continue
-        # La especie propia sale del arbol de directorios: human/... o mouse/...
+        # The proper species comes from the directory tree: human/... or mouse/...
         self_species = SELF_SPECIES.get(rel.parts[0])
         print(f"[{kind:5s}] {key} ... ", end="", flush=True)
         info = slim_one(
@@ -1356,16 +1383,16 @@ def main() -> int:
             only_canonical=args.only_canonical,
             require_accession=args.require_accession,
             drop_mutant_alleles=args.drop_mutant_alleles,
-            proteomas=proteomas,
+            proteomes=proteomes,
         )
         manifest["ficheros"][key] = info
         man_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
 
         red = 100.0 * (1 - info["bytes_salida"] / info["bytes_entrada"])
-        quitadas = info["filas_eliminadas"]
-        marca = f" (-{quitadas:,} filtradas)" if quitadas else ""
+        removed = info["filas_eliminadas"]
+        mark = f" (-{removed:,} filtered)" if removed else ""
         print(
-            f"{info['filas_salida']:>9,} filas{marca}  "
+            f"{info['filas_salida']:>9,} rows{mark}  "
             f"{info['columnas_entrada']}→{info['columnas_salida']} cols  "
             f"{info['bytes_entrada']/1e6:7.1f}→{info['bytes_salida']/1e6:6.1f} MB  "
             f"(-{red:.1f} %)"
@@ -1375,11 +1402,11 @@ def main() -> int:
         tot_rows += info["filas_salida"]
 
     if args.emit_csv:
-        print("\n--- emitiendo CSV a partir de los Parquet ya escritos ---")
+        print("\n--- emitting CSV from the Parquet already written ---")
         for key, info in manifest["ficheros"].items():
             pq = Path(info["salida"])
             if pq.suffix != ".parquet" or not pq.exists():
-                print(f"[salta] {key}: no hay Parquet en {pq}")
+                print(f"[skip ] {key}: there is no Parquet at {pq}")
                 continue
             csvp = pq.with_suffix(".csv")
             df = pd.read_parquet(pq)
@@ -1395,7 +1422,7 @@ def main() -> int:
         man_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
 
     if args.audit_dropped:
-        print("\n--- auditoria de columnas descartadas ---")
+        print("\n--- audit of the dropped columns ---")
         selected = [
             s for s in sources
             if not args.only or str(s.relative_to(raw).parent) in args.only
@@ -1405,11 +1432,11 @@ def main() -> int:
 
     if tot_in:
         print(
-            f"\nTOTAL  {tot_rows:,} filas  "
+            f"\nTOTAL  {tot_rows:,} rows  "
             f"{tot_in/1e6:,.1f} → {tot_out/1e6:,.1f} MB "
             f"(-{100.0*(1-tot_out/tot_in):.1f} %)"
         )
-    print(f"Manifiesto: {man_path}")
+    print(f"Manifest: {man_path}")
     print("DONE")
     return 0
 
