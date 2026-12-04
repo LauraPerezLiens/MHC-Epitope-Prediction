@@ -1,54 +1,51 @@
 #!/usr/bin/env python3
-"""Descarga certificada de IEDB para NAP-CNB.
+"""Certified IEDB download for NAP-CNB.
 
-Sustituye a build_iedb_dataset.py. Tres diferencias de fondo, todas
-justificadas por los hallazgos de la verificacion del 24 nov 2026
-(CLAUDE.md, seccion 0.6.3):
+Replaces build_iedb_dataset.py. Three substantive differences, all justified by
+the findings of the 24 Nov 2026 verification (CLAUDE.md, section 0.6.3):
 
-1. PAGINACION KEYSET sobre assay_id (order=assay_id.asc + assay_id=gt.N).
-   El script antiguo usaba `offset` SIN `order`, que en PostgREST no
-   garantiza orden estable entre paginas. De hecho no danio los datos
-   (hallazgo A bis: 0 duplicados, 1 fila perdida), pero es fragil por
-   diseno y no debe repetirse.
+1. KEYSET PAGINATION over assay_id (order=assay_id.asc + assay_id=gt.N).
+   The old script used `offset` WITHOUT `order`, which in PostgREST does not
+   guarantee a stable order between pages. It did not in fact damage the data
+   (finding A bis: 0 duplicates, 1 row lost), but it is fragile by design and
+   must not be repeated.
 
-2. LOS NEGATIVOS NO SE EXCLUYEN POR DEFECTO. El script antiguo imponia
-   `assay__qualitative_measurement = ilike.*Positive*`, de modo que el
-   pipeline NUNCA vio un ensayo negativo de IEDB y sus "negativos" eran
-   ventanas sin anotacion (tarea positive-unlabeled). Wert2021 TAMPOCO
-   tenia negativos experimentales, pero construia SENUELOS de la propia
-   proteina fuente, que son un fondo mucho mas exigente que una ventana
-   sin anotacion cualquiera; vease CLAUDE.md 0.7.6. Ahora se descarga el
-   valor cualitativo tal cual y el filtrado se decide en el procesado.
+2. NEGATIVES ARE NOT EXCLUDED BY DEFAULT. The old script imposed
+   `assay__qualitative_measurement = ilike.*Positive*`, so the pipeline NEVER
+   saw a negative IEDB assay and its "negatives" were unannotated windows (a
+   positive-unlabeled task). Wert2021 had no experimental negatives EITHER, but
+   it built DECOYS from the source protein itself, which are a far more
+   demanding background than any unannotated window; see CLAUDE.md 0.7.6. The
+   qualitative value is now downloaded as it is and the filtering is decided in
+   the processing stage.
 
-3. EL FILTRO DE ORGANISMO FUENTE ES EXPLICITO. El script antiguo imponia
-   `epitope__source_organism = ilike.*<especie>*`, que restringe a
-   epitopos de origen propio y excluye los derivados de patogeno. Es la
-   causa de que solo compartamos el 56 % de los positivos H-2Kb de
-   Wert2021 (hallazgo D). Ahora es una eleccion de perfil, documentada.
+3. THE SOURCE-ORGANISM FILTER IS EXPLICIT. The old script imposed
+   `epitope__source_organism = ilike.*<species>*`, which restricts to
+   self-derived epitopes and excludes pathogen-derived ones. It is the reason we
+   share only 56 % of Wert2021's H-2Kb positives (finding D). It is now a
+   documented profile choice.
 
-Perfiles (--profile, obligatorio):
+Profiles (--profile, mandatory):
 
-  legacy  Filtros IDENTICOS a build_iedb_dataset.py: solo *Positive*,
-          solo epitopos de la propia especie. Reproduce el universo de
-          D1. Usar para verificar procedencia, no para datos nuevos.
+  legacy  Filters IDENTICAL to build_iedb_dataset.py: only *Positive*, only
+          epitopes of the species itself. Reproduces D1's universe. Use it to
+          verify provenance, not for new data.
 
-  full    Sin filtro cualitativo y sin filtro de organismo fuente.
-          Superconjunto: incluye negativos experimentales y epitopos de
-          patogeno. Es el universo de Wert2021 y el necesario para E0.
-          Mucho mas grande; vigilar disco.
+  full    No qualitative filter and no source-organism filter. A superset: it
+          includes experimental negatives and pathogen epitopes. It is
+          Wert2021's universe and the one E0 needs. Much larger; watch the disk.
 
-El alelo (`mhc_restriction__name`) se conserva literal en la salida. La
-familia solo se usa para enumerar las consultas, NO como etiqueta de
-entrenamiento: el pipeline antiguo colapsaba 276 alelos en 11 familias
-(hallazgo F) y eso es el primer problema de diseno del modelo.
+The allele (`mhc_restriction__name`) is kept literal in the output. The family
+is used only to enumerate the queries, NOT as a training label: the old pipeline
+collapsed 276 alleles into 11 families (finding F) and that is the model's first
+design problem.
 
-Manifiesto: IEDB no publica endpoint de release, asi que la procedencia
-se certifica con una HUELLA DE CONTENIDO por consulta (numero de filas,
-max/min assay_id, sha256 del CSV) mas la fecha UTC, los parametros
-exactos y el commit de git. Reanudable: las consultas ya presentes en el
-manifiesto con huella valida se omiten.
+Manifest: IEDB publishes no release endpoint, so provenance is certified with a
+CONTENT FINGERPRINT per query (row count, max/min assay_id, the CSV's sha256)
+plus the UTC date, the exact parameters and the git commit. Resumable: queries
+already in the manifest with a valid fingerprint are skipped.
 
-Uso:
+Usage:
     python build_iedb_dataset_v2.py --profile full --out DIR
     python build_iedb_dataset_v2.py --profile legacy --out DIR --only mouse/mhc-I/H2-K
 """
@@ -73,7 +70,7 @@ ENDPOINTS = {
     "tcell": "https://query-api.iedb.org/tcell_export",
 }
 
-# (especie, carpeta de clase, numero de clase IEDB, familias)
+# (species, class folder, IEDB class number, families)
 FAMILIES = [
     ("mouse", "mhc-I", "I", ["H2-K", "H2-D", "H2-L"]),
     ("mouse", "mhc-II", "II", ["H2-IA", "H2-IE"]),
@@ -104,32 +101,31 @@ def make_session() -> requests.Session:
 
 
 def build_params(profile: str, species: str, class_num: str, family: str) -> dict:
-    """Parametros de consulta. Documenta que impone cada filtro."""
+    """Query parameters. Documents what each filter imposes."""
     params = {
-        # Excluye epitopos discontinuos y no-peptidos (grupos quimicos,
-        # acidos sulfonicos...). Se conserva en los dos perfiles.
+        # Excludes discontinuous epitopes and non-peptides (chemical groups,
+        # sulfonic acids...). Kept in both profiles.
         "epitope__object_type": "eq.Linear peptide",
         "mhc_restriction__class": "eq.%s" % class_num,
-        # Especie del HOSPEDADOR del ensayo.
+        # Species of the assay's HOST.
         "host__name": "ilike.*%s*" % HOST_NAME[species],
-        # Coincidencia por SUBCADENA: solo enumera, no etiqueta.
+        # SUBSTRING match: it only enumerates, it does not label.
         "mhc_restriction__name": "ilike.*%s*" % family,
     }
     if profile == "legacy":
-        # Solo ensayos positivos: admite Positive, -High, -Intermediate,
-        # -Low sin distinguirlos. Deja fuera TODO negativo experimental.
+        # Positive assays only: admits Positive, -High, -Intermediate, -Low
+        # without distinguishing them. Leaves out EVERY experimental negative.
         params["assay__qualitative_measurement"] = "ilike.*Positive*"
-        # Solo epitopos de origen propio: excluye los de patogeno.
+        # Self-derived epitopes only: excludes pathogen-derived ones.
         params["epitope__source_organism"] = "ilike.*%s*" % HOST_NAME[species]
     return params
 
 
 def fetch_all(session: requests.Session, url: str, params: dict) -> list[dict]:
-    """Paginacion keyset sobre assay_id, que es unico y ordenable.
+    """Keyset pagination over assay_id, which is unique and orderable.
 
-    Frente a offset: cada pagina pide `assay_id > ultimo visto`, asi que
-    el conjunto resultante no depende de que el servidor mantenga un
-    orden estable entre peticiones.
+    Against offset: each page asks for `assay_id > last seen`, so the resulting
+    set does not depend on the server keeping a stable order between requests.
     """
     rows: list[dict] = []
     last_id = None
@@ -153,8 +149,8 @@ def fetch_all(session: requests.Session, url: str, params: dict) -> list[dict]:
 
         batch_max = max(row["assay_id"] for row in batch)
         if batch_max == last_id:
-            # Defensa: sin avance de clave, cortar antes de bucle infinito.
-            log.warning("  assay_id no avanza (%s); corto", batch_max)
+            # A guard: with no key advance, stop before an infinite loop.
+            log.warning("  assay_id is not advancing (%s); stopping", batch_max)
             break
         last_id = batch_max
         page += 1
@@ -164,7 +160,7 @@ def fetch_all(session: requests.Session, url: str, params: dict) -> list[dict]:
 
 
 def write_csv(rows: list[dict], path: Path) -> None:
-    """Escribe union de claves ordenada, para cabecera estable entre ejecuciones."""
+    """Writes a sorted union of keys, for a stable header between runs."""
     if not rows:
         path.write_text("", encoding="utf-8")
         return
@@ -184,7 +180,7 @@ def sha256_file(path: Path) -> str:
 
 
 def fingerprint(rows: list[dict], path: Path) -> dict:
-    """Huella de contenido: sustituto de la release de IEDB, que no se publica."""
+    """Content fingerprint: a stand-in for IEDB's release, which is not published."""
     ids = [row["assay_id"] for row in rows if row.get("assay_id") is not None]
     return {
         "n_rows": len(rows),
@@ -198,15 +194,26 @@ def fingerprint(rows: list[dict], path: Path) -> dict:
 
 
 def git_commit() -> str | None:
+    """The commit AND the tree's state: §19 asks for both.
+
+    Returning the bare hash with a modified tree points at code that is not the
+    one that ran, and whoever reproduces from that commit will not see the
+    changes.
+    """
+    here = Path(__file__).resolve().parent
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"],
-            cwd=Path(__file__).resolve().parent,
-            capture_output=True,
-            text=True,
-            timeout=30,
+            cwd=here, capture_output=True, text=True, timeout=30,
         )
-        return out.stdout.strip() or None
+        h = out.stdout.strip()
+        if not h:
+            return None
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=here, capture_output=True, text=True, timeout=30,
+        )
+        return h + ("-sucio" if dirty.stdout.strip() else "")
     except Exception:
         return None
 
@@ -216,8 +223,8 @@ def load_manifest(path: Path, profile: str) -> dict:
         manifest = json.loads(path.read_text(encoding="utf-8"))
         if manifest.get("profile") != profile:
             raise SystemExit(
-                "El manifiesto de %s es del perfil %r y se ha pedido %r. "
-                "Usa otro --out para no mezclar universos de datos."
+                "The manifest of %s belongs to profile %r and %r was asked "
+                "for. Use another --out so data universes are not mixed."
                 % (path, manifest.get("profile"), profile)
             )
         return manifest
@@ -227,7 +234,7 @@ def load_manifest(path: Path, profile: str) -> dict:
         "git_commit": git_commit(),
         "pagination": "keyset on assay_id.asc",
         "page_limit": PAGE_LIMIT,
-        "iedb_release": "no lo publica la API; ver fingerprint por consulta",
+        "iedb_release": "the API does not publish it; see the per-query fingerprint",
         "started_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "queries": {},
     }
@@ -237,16 +244,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--profile", required=True, choices=["legacy", "full"],
-                        help="legacy = filtros de build_iedb_dataset.py; "
-                             "full = sin filtro cualitativo ni de organismo fuente")
-    parser.add_argument("--out", required=True, type=Path, help="directorio de salida")
+                        help="legacy = build_iedb_dataset.py's filters; "
+                             "full = no qualitative or source-organism filter")
+    parser.add_argument("--out", required=True, type=Path, help="output directory")
     parser.add_argument("--only", action="append", default=None,
-                        metavar="especie/clase/familia",
-                        help="limitar a estas familias (repetible)")
+                        metavar="species/class/family",
+                        help="limit to these families (repeatable)")
     parser.add_argument("--exports", default="mhc,tcell",
-                        help="exports a descargar, separados por coma")
+                        help="exports to download, comma separated")
     parser.add_argument("--force", action="store_true",
-                        help="re-descargar aunque el manifiesto ya la tenga")
+                        help="download again even if the manifest already has it")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, stream=sys.stdout,
@@ -255,7 +262,7 @@ def main() -> int:
     exports = [e.strip() for e in args.exports.split(",") if e.strip()]
     for export in exports:
         if export not in ENDPOINTS:
-            raise SystemExit("export desconocido: %r" % export)
+            raise SystemExit("unknown export: %r" % export)
 
     args.out.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out / "manifest.json"
@@ -272,7 +279,7 @@ def main() -> int:
         planned = [p for p in planned
                    if "%s/%s/%s" % (p[0], p[1], p[3]) in wanted]
         if not planned:
-            raise SystemExit("--only no coincide con ninguna familia conocida")
+            raise SystemExit("--only matches no known family")
 
     for species, class_dir, class_num, family in planned:
         key = "%s/%s/%s" % (species, class_dir, family)
@@ -284,7 +291,7 @@ def main() -> int:
             csv_path = target_dir / ("%s_export_full.csv" % export)
             done = entry.get(export)
             if done and not args.force and csv_path.exists():
-                log.info("=== %s %s: ya en el manifiesto (n=%s), omito",
+                log.info("=== %s %s: already in the manifest (n=%s), skipping",
                          key, export, done.get("fingerprint", {}).get("n_rows"))
                 continue
 
@@ -301,7 +308,7 @@ def main() -> int:
             }
             log.info("  -> %s n=%d sha256=%s", csv_path.name, len(rows),
                      entry[export]["fingerprint"]["sha256"][:16])
-            # Escritura incremental: reanudable por inspeccion del manifiesto.
+            # Incremental write: resumable by inspecting the manifest.
             manifest["finished_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False),
                                      encoding="utf-8")
