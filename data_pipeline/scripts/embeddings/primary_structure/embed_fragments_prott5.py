@@ -170,9 +170,44 @@ def fragmentos_unicos(frag_dir: Path) -> tuple[list[str], int]:
     return sorted(vistos), int(w)
 
 
+def aumentados_unicos(directorio: Path) -> tuple[list[str], int]:
+    """Lee las secuencias de una aumentacion terminada, incluidos los originales."""
+    import pyarrow.parquet as pq
+
+    manifiesto = json.loads((directorio / "manifest.json").read_text())
+    familias = manifiesto["por_familia"]
+    if not familias:
+        raise ValueError(f"Aumentacion sin familias: {directorio}")
+    vistos: set[str] = set()
+    total = 0
+    for familia in familias:
+        ruta = directorio / familia["familia"] / "augmented.parquet"
+        parquet = pq.ParquetFile(ruta)
+        if parquet.metadata.num_rows != familia["filas_de_salida"]:
+            raise ValueError(f"Parquet incompleto: {ruta}")
+        total += parquet.metadata.num_rows
+        for lote in parquet.iter_batches(columns=["fragmento"]):
+            vistos.update(lote.column(0).to_pylist())
+    if total != manifiesto["totales"]["filas_de_salida"] or not vistos:
+        raise ValueError(f"Recuento de aumentacion incorrecto: {directorio}")
+    longitudes = {len(secuencia) for secuencia in vistos}
+    if len(longitudes) != 1 or 0 in longitudes:
+        raise ValueError(f"Longitudes de ventana incompatibles: {longitudes}")
+    return sorted(vistos), longitudes.pop()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--fragments", required=True, type=Path)
+    entrada = ap.add_mutually_exclusive_group(required=False)
+    entrada.add_argument("--fragments", type=Path)
+    entrada.add_argument("--augmented", type=Path,
+                         help="directorio de aumentacion con manifest.json")
+    ap.add_argument("--sequence-list", type=Path,
+                    help="inventario de secuencias ASCII de ancho fijo, una por "
+                         "linea, ya deduplicado y ordenado; es la fuente de verdad "
+                         "y hace innecesarios --fragments y --augmented")
+    ap.add_argument("--window", type=int, default=25,
+                    help="longitud de las secuencias de --sequence-list")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--model", type=Path, default=Path(MODELO))
     ap.add_argument("--batch", type=int, default=1024,
@@ -196,7 +231,21 @@ def main() -> int:
     vocab = leer_vocabulario(args.model / "spiece.model")
     EOS, UNK = vocab["</s>"], vocab["<unk>"]
 
-    seqs, w = fragmentos_unicos(args.fragments)
+    if args.sequence_list is None and args.fragments is None and args.augmented is None:
+        ap.error("hace falta una fuente de secuencias: --sequence-list, "
+                 "--fragments o --augmented")
+    if args.sequence_list is not None:
+        if args.window < 1:
+            ap.error("--sequence-list requiere una ventana positiva")
+        w = args.window
+        size = args.sequence_list.stat().st_size
+        if not size or size % (w + 1):
+            ap.error("inventario vacio o con longitud de registro incorrecta")
+        seqs = np.memmap(args.sequence_list, mode="r", dtype=f"S{w + 1}")
+    elif args.augmented is not None:
+        seqs, w = aumentados_unicos(args.augmented)
+    else:
+        seqs, w = fragmentos_unicos(args.fragments)
     print(f"[shard {args.shard}/{args.shards}] {len(seqs):,} fragmentos unicos, w={w}",
           flush=True)
 
@@ -204,11 +253,23 @@ def main() -> int:
     # permite al entrenamiento unir fragmento -> (chunk, fila).
     idx_p = args.out / "index.parquet"
     if args.shard == 0 and (args.force or not idx_p.exists()):
-        pd.DataFrame({
-            "fragmento": seqs,
-            "chunk": [i // args.chunk for i in range(len(seqs))],
-            "fila": [i % args.chunk for i in range(len(seqs))],
-        }).to_parquet(idx_p, index=False, compression="zstd")
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        temporal = idx_p.with_suffix(".parquet.partial")
+        esquema = pa.schema([("fragmento", pa.string()), ("chunk", pa.int64()),
+                             ("fila", pa.int64())])
+        with pq.ParquetWriter(temporal, esquema, compression="zstd") as escritor:
+            for inicio in range(0, len(seqs), 250_000):
+                fin = min(inicio + 250_000, len(seqs))
+                posiciones = np.arange(inicio, fin)
+                secuencias = seqs[inicio:fin]
+                if args.sequence_list is not None:
+                    secuencias = [s[:-1].decode("ascii") for s in secuencias]
+                escritor.write_table(pa.Table.from_arrays(
+                    [pa.array(secuencias), pa.array(posiciones // args.chunk),
+                     pa.array(posiciones % args.chunk)], schema=esquema))
+        temporal.replace(idx_p)
         print(f"  indice escrito: {idx_p}", flush=True)
 
     mdl = T5EncoderModel.from_pretrained(args.model, dtype=torch.float16).cuda().eval()
@@ -217,6 +278,8 @@ def main() -> int:
     mios = [c for c in range(n_chunks) if c % args.shards == args.shard]
     print(f"  chunks totales {n_chunks}, de este shard {len(mios)}", flush=True)
 
+    total_shard = sum(min(args.chunk, len(seqs) - c * args.chunk) for c in mios)
+    existentes = 0
     t0 = time.time()
     hechos = 0
     for c in mios:
@@ -224,9 +287,12 @@ def main() -> int:
         e_p = args.out / f"chunk_{c:06d}_eos.npy"
         s_p = args.out / f"chunk_{c:06d}_seq.txt"
         if r_p.exists() and e_p.exists() and s_p.exists() and not args.force:
+            existentes += min(args.chunk, len(seqs) - c * args.chunk)
             print(f"  [salta] chunk {c:06d}", flush=True)
             continue
         bloque = seqs[c * args.chunk:(c + 1) * args.chunk]
+        if args.sequence_list is not None:
+            bloque = [s[:-1].decode("ascii") for s in bloque]
         res = np.empty((len(bloque), w, DIM), dtype=np.float16)
         eos = np.empty((len(bloque), DIM), dtype=np.float16)
         with torch.no_grad():
@@ -249,8 +315,7 @@ def main() -> int:
         s_p.write_text("\n".join(bloque))
         hechos += len(bloque)
         vel = hechos / (time.time() - t0)
-        resto = (sum(len(seqs[x * args.chunk:(x + 1) * args.chunk]) for x in mios)
-                 - hechos) / vel if vel else 0
+        resto = (total_shard - existentes - hechos) / vel if vel else 0
         print(f"  chunk {c:06d}: {len(bloque):,} frag | {vel:,.0f} frag/s | "
               f"quedan ~{resto/60:,.0f} min", flush=True)
 
@@ -260,7 +325,8 @@ def main() -> int:
                         "embed_fragments_prott5.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": _git_commit(repo),
-        "fragmentos": str(args.fragments),
+        "fragmentos": str(args.fragments or args.augmented),
+        "entrada_aumentada": args.augmented is not None,
         "modelo": str(args.model),
         "ventana": w,
         "dim": DIM,
