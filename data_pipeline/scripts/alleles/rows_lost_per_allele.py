@@ -1,45 +1,49 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-rows_lost_per_allele.py — Cuantas filas se pierden POR HAPLOTIPO, y por que.
+rows_lost_per_allele.py — How many rows are lost PER HAPLOTYPE, and why.
 
-PARA QUE
+Note on naming: the output table's column names and the manifest keys stay in
+Spanish, because they name data written to disk and quoted in the document.
+
+WHAT FOR
 --------
-El generador de ventanas informa de sus descartes **por familia**, de modo que
-nadie sabia cuanto pierde cada alelo. Y las perdidas no se reparten de forma
-uniforme: en HLA-A, 50.869 filas caen por peptido no canonico y 2.387 por no
-tener proteina madre, que es el 9,4 % de la familia, pero concentrado en unos
-pocos estudios y por tanto en unos pocos alelos.
+The window generator reports its discards **per family**, so nobody knew how
+much each allele loses. And the losses are not spread evenly: in HLA-A, 50,869
+rows fall for a non-canonical peptide and 2,387 for having no parent protein,
+which is 9.4 % of the family, but concentrated in a few studies and therefore in
+a few alleles.
 
-Esta tabla es el foco: **por alelo, cuantas filas entran, cuantas sobreviven a
-cada criterio, y si al final tiene pseudosecuencia o no.** Sin ella no se puede
-decidir que haplotipos sostienen un modelo y cuales no.
+This table is the focus: **per allele, how many rows come in, how many survive
+each criterion, and whether it ends up with a pseudosequence or not.** Without
+it there is no deciding which haplotypes can sustain a model and which cannot.
 
-LOS CINCO DESCARTES, REPLICADOS DEL GENERADOR
----------------------------------------------
-Leidos de `epitope_classification.py:195-240`, en el mismo orden y con la misma
-precedencia, porque un orden distinto reparte las mismas filas entre causas
-distintas y los numeros dejarian de ser comparables:
+THE FIVE DISCARDS, REPLICATED FROM THE GENERATOR
+------------------------------------------------
+Read from `epitope_classification.py`, in the same order and with the same
+precedence, because a different order splits the same rows between different
+causes and the figures would stop being comparable:
 
-  1. `sin_accession`   sin proteina madre: no se puede situar la ventana
-  2. `sin_peptido`     sin secuencia
-  3. `sin_coordenadas` sin posicion declarada (ya filtrado en el export limpio)
-  4. `no_canonico`     el peptido tiene letras fuera de los 20 aminoacidos
-  5. `modificado`      modificacion quimica. **El unico que es una decision y no
-                       una necesidad tecnica** (§0.20.3): un peptido oxidado si
-                       se puede situar, pero su ventana saldria identica a la del
-                       no modificado y entraria como si fuera otra molecula.
+  1. `sin_accession`   no parent protein: the window cannot be placed
+  2. `sin_peptido`     no sequence
+  3. `sin_coordenadas` no declared position (already filtered in the clean export)
+  4. `no_canonico`     the peptide has letters outside the 20 amino acids
+  5. `modificado`      chemical modification. **The only one that is a decision
+                       and not a technical necessity** (§0.20.3): an oxidised
+                       peptide can be placed, but its window would come out
+                       identical to the unmodified one's and would enter as if
+                       it were a different molecule.
 
-Y despues, la perdida que no es del generador sino de la representacion:
+And then the loss that belongs to the representation rather than the generator:
 
-  6. `sin_pseudosecuencia`  serotipo, o clase II pendiente de derivar las 15+19
+  6. `sin_pseudosecuencia`  a serotype, or class II pending the 15+19 derivation
 
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/alleles/rows_lost_per_allele.py \\
         --clean data/data_raw_full_20261201_clean_rescatado \\
-        --pseudosec reference/alleles/pseudosec_20261201/allele_pseudosequences.parquet \\
+        --pseudo reference/alleles/pseudosec_20261201/allele_pseudosequences.parquet \\
         --out reports/audits/rows_lost_per_allele_20261201
 """
 
@@ -55,9 +59,9 @@ from pathlib import Path
 
 import pandas as pd
 
-# El criterio se IMPORTA del generador, no se reimplementa: si las dos copias
-# divergieran, esta tabla atribuiria las perdidas a causas equivocadas sin que
-# nada lo delatase.
+# The criterion is IMPORTED from the generator, not reimplemented: if the two
+# copies diverged, this table would attribute the losses to the wrong causes with
+# nothing giving it away.
 _GEN = (Path(__file__).resolve().parents[1]
         / "fragments" / "epitope_classification.py")
 _spec = importlib.util.spec_from_file_location("_epiclass", _GEN)
@@ -84,54 +88,55 @@ def _git_commit(repo: Path) -> str | None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean", required=True, type=Path)
-    ap.add_argument("--pseudosec", required=True, type=Path)
+    ap.add_argument("--pseudo", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--keep-modified", action="store_true",
-                    help="no contar la modificacion quimica como perdida")
+                    help="do not count chemical modification as a loss")
     args = ap.parse_args()
     repo = Path(__file__).resolve().parents[3]
 
-    PS = pd.read_parquet(args.pseudosec)
-    ESTADO = dict(zip(PS.alelo, PS.estado))
+    PS = pd.read_parquet(args.pseudo)
+    STATE = dict(zip(PS.alelo, PS.estado))
 
-    filas = []
+    rows = []
     for f in sorted(args.clean.rglob("mhc_export_full_slim.parquet")):
-        especie, clase, familia = f.parts[-4], f.parts[-3], f.parts[-2]
+        species, cls, family = f.parts[-4], f.parts[-3], f.parts[-2]
         d = pd.read_parquet(f)
         d["alelo"] = d.mhc_restriction__name.astype(str).str.strip()
         pep = d.epitope__name.astype(str).str.strip().str.upper()
         acc = d.epitope__molecule_parent_iri.map(accession_de_iri)
-        ini = pd.to_numeric(d.epitope__starting_position, errors="coerce")
-        fin = pd.to_numeric(d.epitope__ending_position, errors="coerce")
+        start = pd.to_numeric(d.epitope__starting_position, errors="coerce")
+        end = pd.to_numeric(d.epitope__ending_position, errors="coerce")
 
-        # Mismo orden y precedencia que el generador: cada fila cuenta en una
-        # sola causa, la primera que la descarta.
-        sin_acc = acc == ""
-        sin_pep = ~pep.str.len().gt(0)
-        sin_coord = ini.isna() | fin.isna()
-        no_can = ~pep.map(lambda p: bool(p) and set(p) <= CANONICOS)
-        modif = (d.epitope__modifications.notna()
-                 if not args.keep_modified and "epitope__modifications" in d.columns
-                 else pd.Series(False, index=d.index))
+        # Same order and precedence as the generator: each row counts under a
+        # single cause, the first one that discards it.
+        no_acc = acc == ""
+        no_pep = ~pep.str.len().gt(0)
+        no_coord = start.isna() | end.isna()
+        non_canonical = ~pep.map(lambda p: bool(p) and set(p) <= CANONICOS)
+        modified = (d.epitope__modifications.notna()
+                    if not args.keep_modified
+                    and "epitope__modifications" in d.columns
+                    else pd.Series(False, index=d.index))
 
-        # 🔵 El orden se cambia A PROPOSITO respecto al generador: la
-        # modificacion quimica se comprueba ANTES que el alfabeto canonico.
-        # Motivo: IEDB escribe la modificacion dentro de la propia cadena del
-        # peptido (`RVASPTSGV + PHOS(S4)`), de modo que el filtro de alfabeto
-        # se lleva 177.875 filas que en realidad son peptidos modificados con
-        # base canonica. Con el orden del generador, el manifiesto declara
-        # `con_modificacion_quimica = 2` cuando son 177.875, y una perdida que
-        # es una DECISION revisable aparece como un defecto del dato.
-        # El total de utilizables no cambia: solo a que causa se atribuye.
-        c1 = sin_acc
-        c2 = ~c1 & sin_pep
-        c3 = ~c1 & ~c2 & sin_coord
-        c5 = ~c1 & ~c2 & ~c3 & modif
-        c4 = ~c1 & ~c2 & ~c3 & ~c5 & no_can
+        # 🔵 The order is changed ON PURPOSE with respect to the generator: the
+        # chemical modification is checked BEFORE the canonical alphabet.
+        # Reason: IEDB writes the modification inside the peptide string itself
+        # (`RVASPTSGV + PHOS(S4)`), so the alphabet filter takes 177,875 rows
+        # that are really modified peptides with a canonical base. With the
+        # generator's order the manifest declares
+        # `con_modificacion_quimica = 2` when there are 177,875, and a loss that
+        # is a reviewable DECISION shows up as a defect of the data.
+        # The usable total does not change: only which cause it is charged to.
+        c1 = no_acc
+        c2 = ~c1 & no_pep
+        c3 = ~c1 & ~c2 & no_coord
+        c5 = ~c1 & ~c2 & ~c3 & modified
+        c4 = ~c1 & ~c2 & ~c3 & ~c5 & non_canonical
         ok = ~(c1 | c2 | c3 | c4 | c5)
 
         g = pd.DataFrame({
-            "especie": especie, "clase": clase, "familia": familia,
+            "especie": species, "clase": cls, "familia": family,
             "alelo": d.alelo, "origen": d.get("alelo_origen", "iedb"),
             "sin_accession": c1.astype(int), "sin_peptido": c2.astype(int),
             "sin_coordenadas": c3.astype(int), "no_canonico": c4.astype(int),
@@ -142,26 +147,26 @@ def main() -> int:
             sin_coordenadas=("sin_coordenadas", "sum"),
             no_canonico=("no_canonico", "sum"), modificado=("modificado", "sum"),
             utilizables=("utilizable", "sum"))
-        filas.append(g)
-        print(f"  {familia}: {len(g)} alelos, {int(g.filas.sum()):,} filas, "
-              f"{int(g.utilizables.sum()):,} utilizables")
+        rows.append(g)
+        print(f"  {family}: {len(g)} alleles, {int(g.filas.sum()):,} rows, "
+              f"{int(g.utilizables.sum()):,} usable")
 
-    T = pd.concat(filas, ignore_index=True)
-    T["estado_pseudosec"] = T.alelo.map(ESTADO).fillna("desconocido")
+    T = pd.concat(rows, ignore_index=True)
+    T["estado_pseudosec"] = T.alelo.map(STATE).fillna("desconocido")
     T["tiene_pseudosec"] = T.estado_pseudosec.isin(
         ["tabla_clase_I", "mutante_desde_salvaje"])
     T["perdidas_generador"] = T.filas - T.utilizables
-    # Lo que de verdad llega al entrenamiento hoy
+    # What actually reaches training today
     T["entrenables"] = T.utilizables.where(T.tiene_pseudosec, 0)
     T["perdidas_total"] = T.filas - T.entrenables
     T["pct_perdido"] = (T.perdidas_total / T.filas * 100).round(2)
     T = T.sort_values(["clase", "familia", "filas"], ascending=[True, True, False])
 
-    # --- verificacion: las columnas de causa suman las filas ---
+    # --- verification: the cause columns add up to the rows ---
     s = (T.sin_accession + T.sin_peptido + T.sin_coordenadas + T.no_canonico
          + T.modificado + T.utilizables)
     if not s.equals(T.filas):
-        print("\nERROR: las causas de descarte no suman el total de filas",
+        print("\nERROR: the discard causes do not add up to the row total",
               file=sys.stderr)
         return 3
 
@@ -171,19 +176,19 @@ def main() -> int:
 
     tot = int(T.filas.sum())
     print(f"\n{'':-<96}")
-    print(f"filas del export            : {tot:,}")
-    print(f"perdidas por el generador   : {int(T.perdidas_generador.sum()):,}"
+    print(f"rows in the export          : {tot:,}")
+    print(f"lost by the generator       : {int(T.perdidas_generador.sum()):,}"
           f"  ({T.perdidas_generador.sum()/tot*100:.2f} %)")
     for c in ["sin_accession", "sin_peptido", "sin_coordenadas", "no_canonico",
               "modificado"]:
         print(f"   {c:<22s} : {int(T[c].sum()):,}")
-    print(f"utilizables por el generador: {int(T.utilizables.sum()):,}")
-    print(f"de ellas SIN pseudosecuencia: "
+    print(f"usable by the generator     : {int(T.utilizables.sum()):,}")
+    print(f"of those WITHOUT pseudoseq  : "
           f"{int(T.utilizables.sum()-T.entrenables.sum()):,}")
-    print(f"ENTRENABLES HOY             : {int(T.entrenables.sum()):,}"
+    print(f"TRAINABLE TODAY             : {int(T.entrenables.sum()):,}"
           f"  ({T.entrenables.sum()/tot*100:.2f} %)")
 
-    print(f"\n=== POR FAMILIA ===")
+    print("\n=== PER FAMILY ===")
     F = T.groupby(["clase", "familia"], as_index=False).agg(
         alelos=("alelo", "size"), filas=("filas", "sum"),
         gen=("perdidas_generador", "sum"), util=("utilizables", "sum"),
@@ -196,7 +201,7 @@ def main() -> int:
         "generado_por": "data_pipeline/scripts/alleles/rows_lost_per_allele.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
-        "clean": str(args.clean), "pseudosec": str(args.pseudosec),
+        "clean": str(args.clean), "pseudosec": str(args.pseudo),
         "totales": {
             "filas": tot,
             "perdidas_generador": int(T.perdidas_generador.sum()),
@@ -212,7 +217,7 @@ def main() -> int:
     }
     (args.out / "manifest.json").write_text(json.dumps(man, indent=2,
                                                        ensure_ascii=False))
-    print(f"\nSalida: {args.out}\nDONE")
+    print(f"\nOutput: {args.out}\nDONE")
     return 0
 
 

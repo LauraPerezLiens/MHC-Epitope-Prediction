@@ -1,167 +1,173 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-build_allele_pseudosequences.py — La pseudosecuencia de 34 aa por alelo.
+build_allele_pseudosequences.py — The 34-aa pseudosequence per allele.
 
-PARA QUE
+Note on naming: the `estado` column's values (`tabla_clase_I`,
+`mutante_desde_salvaje`, `derivada_propia`, ...), the other column names, the
+reference CSV's column names and the manifest keys stay in Spanish, because they
+name data written to disk and read by `attach_allele_pseudosequence.py` and
+`rows_lost_per_allele.py`.
+
+WHAT FOR
 --------
-Primer paso ejecutable de la prioridad §0.5.3 de CLAUDE.md, el alelo en la
-entrada. Produce la tabla `alelo -> pseudosecuencia de 34 aa` que el cargador
-necesitara para concatenar la quimica del surco al fragmento.
+First executable step of priority §0.5.3 of CLAUDE.md, the allele in the input.
+Produces the `allele -> 34-aa pseudosequence` table the loader will need in order
+to concatenate the groove's chemistry to the fragment.
 
-Cubre las CUATRO vias que hoy son resolubles:
+It covers the FOUR routes that are resolvable today:
 
-  a) **clase I por lookup** en `reference/pseudosequences/pseudosequences.netmhcpan.34aa.csv`
-  b) **clase II por lookup** en la tabla oficial de NetMHCIIpan,
+  a) **class I by lookup** in `reference/pseudosequences/pseudosequences.netmhcpan.34aa.csv`
+  b) **class II by lookup** in NetMHCIIpan's official table,
      `reference/pseudosequences/official_dtu_20261201/pseudosequence.2016.all.X.dat`
-  c) **mutantes de laboratorio** de las dos clases, construidos desde el salvaje
-  d) **derivaciones propias** de `reference/alleles/derivadas_clase_II.csv`, hoy
-     solo `H2-IAg7` (el raton NOD), que la tabla oficial no trae
+  c) **lab mutants** of both classes, built from the wild type
+  d) **our own derivations** from `reference/alleles/own_derivations.csv`, today
+     only `H2-IAg7` (the NOD mouse), which the official table does not carry
 
-CLASE II: NO HUBO QUE DERIVARLA, ESTABA PUBLICADA
--------------------------------------------------
-El 1 dic 2026 se encontro que el material suplementario del articulo de NAR es
-de **acceso libre** y trae la tabla oficial de pseudosecuencias de clase II, de
-modo que **no hace falta la licencia academica de DTU ni derivar nada con el
-criterio de 4,0 A**, que era la decision de reserva del 30 nov. Son 5.639
-moleculas. Procedencia, SHA-256 y lo que certifica, en
+CLASS II: IT DID NOT HAVE TO BE DERIVED, IT WAS PUBLISHED
+---------------------------------------------------------
+On 1 Dec 2026 it was found that the supplementary material of the NAR article is
+**freely accessible** and carries the official class II pseudosequence table, so
+**DTU's academic licence is not needed, nor is deriving anything with the 4.0 Å
+criterion**, which was the fallback decision of 30 Nov. It is 5,639 molecules.
+Provenance, SHA-256 and what it certifies are in
 `reference/pseudosequences/official_dtu_20261201/README.md`.
 
-Cobertura medida sobre los 158 alelos de clase II del dataset: **147 alelos y
-550.641 filas por lookup (98,81 %)**, mas `H2-IAg7` (6.529 filas) y 3 mutantes.
-Quedan 80 filas sin resolver, el 0,014 % de clase II.
+Coverage measured over the dataset's 158 class II alleles: **147 alleles and
+550,641 rows by lookup (98.81 %)**, plus `H2-IAg7` (6,529 rows) and 3 mutants.
+80 rows are left unresolved, 0.014 % of class II.
 
-> **Los `train_*`/`test_*` de peptidos que venian en el mismo tar NO se
-> conservaron y no deben usarse**: entrenar con los datos de NetMHCpan o
-> NetMHCIIpan contamina el benchmark contra esos mismos predictores (§0.7.3),
-> que §0.5.7 exige para publicar. La tabla de pseudosecuencias es una
-> codificacion de referencia del surco y su uso si es legitimo.
+> **The peptide `train_*`/`test_*` files that came in the same tar were NOT kept
+> and must not be used**: training on NetMHCpan's or NetMHCIIpan's data
+> contaminates the benchmark against those same predictors (§0.7.3), which
+> §0.5.7 requires for publishing. The pseudosequence table is a reference
+> encoding of the groove and using it IS legitimate.
 
-LOS MUTANTES NO NECESITAN LA SECUENCIA COMPLETA
------------------------------------------------
-Es el hallazgo que hace barato este paso. La pseudosecuencia son 34 posiciones
-concretas de la proteina madura, de modo que una mutacion puntual solo puede
-hacer dos cosas:
+THE MUTANTS DO NOT NEED THE FULL SEQUENCE
+-----------------------------------------
+This is the finding that makes this step cheap. The pseudosequence is 34 specific
+positions of the mature protein, so a point mutation can only do two things:
 
-  - **cae dentro de las 34**: se sustituye ese caracter y nada mas. Antes de
-    sustituir se comprueba que el residuo de la tabla es el salvaje que declara
-    el nombre del mutante; si no coincide, el script ABORTA, porque o la
-    numeracion no es la madura o el alelo base no es el que creemos.
-  - **cae fuera de las 34**: la pseudosecuencia es **identica** a la del
-    salvaje, y se registra como tal en `mutaciones_fuera_34`.
+  - **it falls inside the 34**: that character is substituted and nothing else.
+    Before substituting, it is checked that the table's residue is the wild type
+    the mutant's name declares; if it does not match, the script ABORTS, because
+    either the numbering is not the mature one or the base allele is not the one
+    we think.
+  - **it falls outside the 34**: the pseudosequence is **identical** to the wild
+    type's, and it is recorded as such in `mutaciones_fuera_34`.
 
-No hace falta descargar ni una secuencia de IPD-IMGT/HLA para esto. Medido el
-1 dic 2026 sobre los 12 mutantes de clase I del dataset: 17 mutaciones, **13
-dentro de las 34 con los 13 residuos salvajes correctos (cero discrepancias)** y
-4 fuera. Los 12 cambian su pseudosecuencia, porque todos tienen al menos una
-mutacion dentro del surco.
+Not one sequence has to be downloaded from IPD-IMGT/HLA for this. Measured on
+1 Dec 2026 over the dataset's 12 class I mutants: 17 mutations, **13 inside the
+34 with all 13 wild-type residues correct (zero discrepancies)** and 4 outside.
+All 12 change their pseudosequence, because every one has at least one mutation
+inside the groove.
 
-LAS 34 POSICIONES
------------------
-**Clase I**, en numeracion de proteina MADURA, sin el peptido senal de 24 aa.
-Certificadas el 30 nov 2026 por contenido: extraerlas de la secuencia de UniProt
-P04439 reproduce 34/34 caracteres de la entrada `HLA-A0301` de la tabla. Y el
-1 dic la tabla entera quedo certificada contra `MHC_pseudo.dat` oficial: 11.339
-entradas identicas y **cero discrepancias**, con lo que la deuda de §0.7.1 esta
-cerrada.
+THE 34 POSITIONS
+----------------
+**Class I**, in MATURE protein numbering, without the 24-aa signal peptide.
+Certified on 30 Nov 2026 by content: extracting them from UniProt sequence P04439
+reproduces 34/34 characters of the table's `HLA-A0301` entry. And on 1 Dec the
+whole table was certified against the official `MHC_pseudo.dat`: 11,339 identical
+entries and **zero discrepancies**, which closes the debt of §0.7.1.
 
-**Clase II**, tambien en numeracion madura, certificadas el 1 dic 2026 contra la
-tabla oficial por el mismo metodo:
+**Class II**, also in mature numbering, certified on 1 Dec 2026 against the
+official table by the same method:
 
-  - **15 de la cadena alfa**, peptido senal de DRA = **25** aa. Extraerlas de
-    UniProt **P01903** da `QEFFIASGAAVDAIM`, que son los 15 primeros caracteres
-    de **todas** las entradas DRB de la tabla oficial, porque la DRA es
-    practicamente monomorfica: **15/15**.
-  - **19 de la cadena beta**, peptido senal de DRB = **29** aa. Extraerlas de
-    UniProt **P01911** da la entrada `DRB1_1501` exacta: **19/19**. Igual que
-    P04439 resulto ser `A*03:01` y no `A*01:01`, **P01911 es `DRB1*15:01`**.
+  - **15 from the alpha chain**, DRA signal peptide = **25** aa. Extracting them
+    from UniProt **P01903** gives `QEFFIASGAAVDAIM`, which are the first 15
+    characters of **every** DRB entry of the official table, because DRA is
+    practically monomorphic: **15/15**.
+  - **19 from the beta chain**, DRB signal peptide = **29** aa. Extracting them
+    from UniProt **P01911** gives the `DRB1_1501` entry exactly: **19/19**. Just
+    as P04439 turned out to be `A*03:01` and not `A*01:01`, **P01911 is
+    `DRB1*15:01`**.
 
-El mapeo beta se corroboro ademas contra literatura independiente con el epitopo
-compartido de la artritis reumatoide en beta70-71-74: `DRB1*04:01` da QKA
-(el `QKRAA`), `*04:04` QRA, `*04:02` DEA (el `DERAA` protector) y `*15:01` QAA.
-Los cuatro exactos.
+The beta mapping was corroborated further against independent literature with
+rheumatoid arthritis's shared epitope at beta70-71-74: `DRB1*04:01` gives QKA
+(the `QKRAA`), `*04:04` QRA, `*04:02` DEA (the protective `DERAA`) and `*15:01`
+QAA. All four exact.
 
-En raton el peptido senal es otro: **27 aa** para la cadena beta de I-A,
-validado reproduciendo el tramo beta de `H-2-IAd` desde P01921 (19/19).
+In mouse the signal peptide is different: **27 aa** for the I-A beta chain,
+validated by reproducing the beta stretch of `H-2-IAd` from P01921 (19/19).
 
-DOS DEFECTOS DE LA TABLA DE REFERENCIA, ENCONTRADOS AL USARLA
--------------------------------------------------------------
-1. **Conviven DOS convenios de nombre y ninguno cubre la tabla entera.**
-   11.144 de las 13.008 entradas llevan dos puntos (`HLA-A24:87`) y 1.864 no
-   (`HLA-A0201`); solo 1.628 estan en los dos. En HLA-A, 3.261 de 3.739 son con
-   dos puntos. Por eso este script **prueba las dos formas**: buscar solo la
-   forma sin separador deja fuera alelos que SI estan en el fichero, que es lo
-   que le paso al inventario del 30 nov con `HLA-A*24:87`.
+TWO DEFECTS OF THE REFERENCE TABLE, FOUND WHILE USING IT
+--------------------------------------------------------
+1. **TWO naming conventions coexist and neither covers the whole table.**
+   11,144 of the 13,008 entries carry a colon (`HLA-A24:87`) and 1,864 do not
+   (`HLA-A0201`); only 1,628 are in both. In HLA-A, 3,261 of 3,739 have a colon.
+   That is why this script **tries both forms**: looking only for the
+   separatorless form leaves out alleles that ARE in the file, which is what
+   happened to the 30 Nov inventory with `HLA-A*24:87`.
 
-2. **`HLA-B51:12` aparece dos veces con pseudosecuencias DISTINTAS**
-   (`...FTNTYENALYWTY...` y `...FTNTYENIADWTY...`). De las 11 claves repetidas
-   del fichero, 10 son copias identicas e inofensivas; esa no. Un
-   `set_index().to_dict()` se habria quedado con la ultima en silencio. Aqui las
-   claves en conflicto **se retiran del lookup** y, si un alelo del dataset
-   necesitara una, sale con `estado = conflicto_en_tabla` en lugar de con una
-   pseudosecuencia elegida al azar. Hoy B*51:12 no esta en el dataset.
+2. **`HLA-B51:12` appears twice with DIFFERENT pseudosequences**
+   (`...FTNTYENALYWTY...` and `...FTNTYENIADWTY...`). Of the file's 11 repeated
+   keys, 10 are identical and harmless copies; that one is not. A
+   `set_index().to_dict()` would have silently kept the last. Here the
+   conflicting keys **are removed from the lookup** and, if a dataset allele
+   needed one, it comes out with `estado = conflicto_en_tabla` instead of with a
+   pseudosequence picked at random. Today B*51:12 is not in the dataset.
 
-Las dos cosas refuerzan el aviso de §0.7.1: ese fichero llego al repositorio sin
-manifiesto ni version, y **tiene al menos una entrada contradictoria**.
+Both things reinforce the warning of §0.7.1: that file arrived in the repository
+with no manifest and no version, and **it has at least one contradictory entry**.
 
-UNA TRAMPA DE NOMENCLATURA
---------------------------
-Los sufijos de expresion de IPD-IMGT/HLA (`L`, `S`, `C`, `A`, `Q`, `N`) van tras
-el cuarto campo y **no son otra proteina**: `HLA-A*30:14L` es el alelo A*30:14
-con expresion baja en superficie, y su pseudosecuencia es `HLA-A3014`, que esta
-en la tabla. Se normalizan, y con eso se recuperan 20 filas que el inventario
-del 30 nov habia clasificado por error como serotipo de baja resolucion.
+A NOMENCLATURE TRAP
+-------------------
+IPD-IMGT/HLA's expression suffixes (`L`, `S`, `C`, `A`, `Q`, `N`) come after the
+fourth field and **are not a different protein**: `HLA-A*30:14L` is allele
+A*30:14 with low surface expression, and its pseudosequence is `HLA-A3014`,
+which is in the table. They are normalised, and that recovers 20 rows the 30 Nov
+inventory had wrongly classified as a low-resolution serotype.
 
-**La excepcion es `N`: un alelo nulo no se expresa, de modo que no hay molecula
-en la superficie y no procede darle pseudosecuencia.** Se marca
-`estado = alelo_nulo`. Hoy el dataset no tiene ninguno; el caso esta cubierto
-para que, si aparece, no entre por la puerta de atras.
+**The exception is `N`: a null allele is not expressed, so there is no molecule
+on the surface and giving it a pseudosequence is not appropriate.** It is marked
+`estado = alelo_nulo`. Today the dataset has none; the case is covered so that,
+if one appears, it does not get in through the back door.
 
-EN CLASE II HAY QUE SABER DE QUE CADENA ES LA MUTACION, Y SE DEDUCE
--------------------------------------------------------------------
-`H2-IEk alpha E11Q, D66N mutant` lo dice; `HLA-DRA*01:01/DRB1*03:01 Q74R mutant`
-no. Y la posicion sola no basta: la **11 esta en las dos listas**. En lugar de
-adivinar por el orden de los tokens, la cadena se deduce de forma verificable:
+IN CLASS II ONE MUST KNOW WHICH CHAIN THE MUTATION IS IN, AND IT IS DEDUCED
+---------------------------------------------------------------------------
+`H2-IEk alpha E11Q, D66N mutant` says so; `HLA-DRA*01:01/DRB1*03:01 Q74R mutant`
+does not. And the position alone is not enough: **11 is in both lists**. Instead
+of guessing from the token order, the chain is deduced verifiably:
 
-  se prueban las dos cadenas y se queda la que (a) contiene esa posicion y
-  (b) tiene en ella **el residuo salvaje que declara el nombre**.
+  both chains are tried and the one that (a) contains that position and
+  (b) has in it **the wild-type residue the name declares** is kept.
 
-Si la posicion no esta en ninguna lista, la mutacion cae fuera de las 34 y la
-pseudosecuencia es la del salvaje. Si encaja en las dos, decide la palabra
-`alpha`/`beta` del nombre, y sin ella se aborta. Medido sobre los 5 mutantes de
-clase II del dataset, el criterio los resuelve todos sin ambiguedad: `S57D` y
-`Q74R` solo existen en beta, `D66N` solo en alfa, `E11Q` esta en las dos pero
-solo alfa tiene la `E`, y `H56P` y `F54C` caen fuera de las 34.
+If the position is in neither list, the mutation falls outside the 34 and the
+pseudosequence is the wild type's. If it fits both, the word `alpha`/`beta` in
+the name decides, and without it the run aborts. Measured over the dataset's 5
+class II mutants, the criterion resolves them all unambiguously: `S57D` and
+`Q74R` exist only in beta, `D66N` only in alpha, `E11Q` is in both but only
+alpha has the `E`, and `H56P` and `F54C` fall outside the 34.
 
-UN MUTANTE CUYO SALVAJE NO CUADRA NO SE RESUELVE, PERO NO TUMBA LA EJECUCION
-----------------------------------------------------------------------------
-Si el residuo salvaje declarado no coincide, el script ABORTA (clase I) o marca
-`mutante_incoherente` (clase II), y debe seguir haciendolo: significa que la
-numeracion no es la madura o que el alelo base no es el que creemos.
+A MUTANT WHOSE WILD TYPE DOES NOT MATCH IS NOT RESOLVED, BUT DOES NOT BRING DOWN THE RUN
+----------------------------------------------------------------------------------------
+If the declared wild-type residue does not match, the script ABORTS (class I) or
+marks `mutante_incoherente` (class II), and it must go on doing so: it means the
+numbering is not the mature one or the base allele is not the one we think.
 
-Hay UNA excepcion, reconocida el 2 dic 2026 y resuelta por la propia secuencia:
-**la notacion invertida**, con el residuo mutante escrito primero.
-`HLA-DRA*01:01/DRB1*03:01 Q74R mutant` declara `Q` en beta74, pero beta74 es
-**`R`**. Verificado contra la fuente primaria (IPD-IMGT/HLA `DRB_prot.fasta`,
-`DRB1*03:01:01:01`, senal de 29 aa): beta74 = `R`, y las 19 posiciones beta
-reproducen EXACTO el tramo de la tabla oficial, de modo que el offset y la tabla
-son correctos y lo que esta del reves es el nombre.
+There is ONE exception, recognised on 2 Dec 2026 and settled by the sequence
+itself: **the inverted notation**, with the mutant residue written first.
+`HLA-DRA*01:01/DRB1*03:01 Q74R mutant` declares `Q` at beta74, but beta74 is
+**`R`**. Verified against the primary source (IPD-IMGT/HLA `DRB_prot.fasta`,
+`DRB1*03:01:01:01`, 29-aa signal): beta74 = `R`, and the 19 beta positions
+reproduce the official table's stretch EXACTLY, so the offset and the table are
+right and what is back to front is the name.
 
-El argumento no necesita la literatura y es autocontenido: el nombre nombra dos
-residuos y una posicion; el salvaje tiene uno de los dos (`R`); por tanto el
-mutante es el otro (`Q`). Se aplica `beta74 R->Q`. (Y encaja con el origen de
-esas filas: tiroglobulina y receptor de TSH, PMID 19776016 y 26703475, que es la
-literatura del residuo beta74 de DR3 en la enfermedad de Graves, donde el
-control es justo el mutante con Gln en 74.)
+The argument needs no literature and is self-contained: the name names two
+residues and one position; the wild type has one of the two (`R`); therefore the
+mutant is the other (`Q`). `beta74 R->Q` is applied. (And it fits where those
+rows come from: thyroglobulin and the TSH receptor, PMID 19776016 and 26703475,
+which is the literature on DR3's beta74 residue in Graves' disease, where the
+control is precisely the mutant with Gln at 74.)
 
-La deteccion es estrecha a proposito: se exige que **exactamente una** cadena
-tenga el residuo mutante declarado en esa posicion. Si no, sigue siendo
-incoherente. Se cuenta en la columna `notacion_invertida` y en el manifiesto, de
-modo que nunca es un silencio; `--abortar-mutante-incoherente` recupera el
-comportamiento estricto para lo que quede sin resolver.
+The detection is deliberately narrow: **exactly one** chain is required to have
+the declared mutant residue at that position. Otherwise it stays incoherent. It
+is counted in the `notacion_invertida` column and in the manifest, so it is
+never a silence; `--abort-on-incoherent-mutant` restores the strict behaviour
+for whatever is left unresolved.
 
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/alleles/build_allele_pseudosequences.py \\
         --clean data/data_raw_full_20261201_clean_final \\
@@ -181,56 +187,57 @@ from pathlib import Path
 
 import pandas as pd
 
-# Las 34 posiciones polimorficas a menos de 4,0 A del peptido, en numeracion de
-# proteina madura. 118 y 158 contactan a traves de moleculas de agua.
-POSICIONES_34 = (
+# The 34 polymorphic positions within 4.0 A of the peptide, in mature-protein
+# numbering. 118 and 158 make contact through water molecules.
+POSITIONS_34 = (
     7, 9, 24, 45, 59, 62, 63, 66, 67, 69, 70, 73, 74, 76, 77, 80, 81, 84,
     95, 97, 99, 114, 116, 118, 143, 147, 150, 152, 156, 158, 159, 163, 167, 171,
 )
-INDICE_34 = {p: i for i, p in enumerate(POSICIONES_34)}
+INDEX_34 = {p: i for i, p in enumerate(POSITIONS_34)}
 
-# Clase II: 15 de la cadena alfa + 19 de la beta, mismo criterio de 4,0 A
-# (Karosiene et al., NetMHCIIpan-3.0), tambien en numeracion madura. La
-# pseudosecuencia concatena alfa y luego beta, de modo que el indice de una
-# posicion beta va desplazado por las 15 de alfa.
-POSICIONES_II_ALFA = (9, 11, 22, 24, 31, 52, 53, 58, 59, 61, 65, 66, 68, 72, 73)
-POSICIONES_II_BETA = (9, 11, 13, 26, 28, 30, 47, 57, 67, 70, 71, 74, 77, 78,
+# Class II: 15 from the alpha chain + 19 from the beta, same 4.0 A criterion
+# (Karosiene et al., NetMHCIIpan-3.0), also in mature numbering. The
+# pseudosequence concatenates alpha and then beta, so a beta position's index is
+# offset by alpha's 15.
+POSITIONS_II_ALPHA = (9, 11, 22, 24, 31, 52, 53, 58, 59, 61, 65, 66, 68, 72, 73)
+POSITIONS_II_BETA = (9, 11, 13, 26, 28, 30, 47, 57, 67, 70, 71, 74, 77, 78,
                       81, 85, 86, 89, 90)
-INDICE_II = {
-    "alfa": {p: i for i, p in enumerate(POSICIONES_II_ALFA)},
-    "beta": {p: i + len(POSICIONES_II_ALFA) for i, p in enumerate(POSICIONES_II_BETA)},
+INDEX_II = {
+    "alfa": {p: i for i, p in enumerate(POSITIONS_II_ALPHA)},
+    "beta": {p: i + len(POSITIONS_II_ALPHA) for i, p in enumerate(POSITIONS_II_BETA)},
 }
 
-AA_CANONICOS = set("ACDEFGHIKLMNPQRSTVWY")
-# `X` = residuo NO determinado, y es la fuente oficial la que lo escribe: 1.682
-# de las 5.639 entradas de clase II lo llevan. Es sistematico, no ruido: en todas
-# las DQ es la misma posicion (alfa53) y en H2-IAq/H2-IAu son alfa9 y alfa11.
-# Se acepta (decision de Laura, 1 dic 2026) porque ProtT5 tiene X en su
-# vocabulario y porque descartarlo quitaria 32.100 filas, el 1,571 % del dataset
-# y casi todas de HLA-DQ, que es justo la familia con peor ROC-AUC (0,6418) y la
-# que este experimento pretende arreglar. Queda contado en la columna `n_x`.
-AA_PERMITIDOS = AA_CANONICOS | {"X"}
+AA_CANONICAL = set("ACDEFGHIKLMNPQRSTVWY")
+# `X` = an UNDETERMINED residue, and it is the official source that writes it:
+# 1,682 of the 5,639 class II entries carry one. It is systematic, not noise: in
+# every DQ it is the same position (alpha53) and in H2-IAq/H2-IAu it is alpha9
+# and alpha11. It is accepted (Laura's decision, 1 Dec 2026) because ProtT5 has X
+# in its vocabulary and because dropping it would remove 32,100 rows, 1.571 % of
+# the dataset and nearly all of them HLA-DQ, which is precisely the family with
+# the worst ROC-AUC (0.6418) and the one this experiment is meant to fix. It is
+# counted in the `n_x` column.
+AA_ALLOWED = AA_CANONICAL | {"X"}
 
-# Una mutacion puntual: residuo salvaje, posicion, residuo nuevo.
-RX_MUTACION = re.compile(r"\b([ACDEFGHIKLMNPQRSTVWY])(\d{1,3})([ACDEFGHIKLMNPQRSTVWY])\b")
+# A point mutation: wild-type residue, position, new residue.
+RX_MUTATION = re.compile(r"\b([ACDEFGHIKLMNPQRSTVWY])(\d{1,3})([ACDEFGHIKLMNPQRSTVWY])\b")
 
-# Clase I humana de cuatro campos, con sufijo de expresion opcional.
+# Four-field human class I, with an optional expression suffix.
 RX_HLA_I = re.compile(r"HLA-([ABCEFG])\*(\d+):(\d+)([NLSCAQ]?)$")
-RX_RATON_I = re.compile(r"H2-([KDL][a-z0-9]+)$")
+RX_MOUSE_I = re.compile(r"H2-([KDL][a-z0-9]+)$")
 
-FAMILIAS_CLASE_I = {"HLA-A", "HLA-B", "HLA-C", "H2-K", "H2-D", "H2-L"}
+CLASS_I_FAMILIES = {"HLA-A", "HLA-B", "HLA-C", "H2-K", "H2-D", "H2-L"}
 
-# --- clase II, los convenios de nombre tal y como los escribe IEDB ---
-# Tras la barra el locus beta NO lleva el prefijo `HLA-`:
+# --- class II, the naming conventions exactly as IEDB writes them ---
+# After the slash the beta locus does NOT carry the `HLA-` prefix:
 #   HLA-DRB1*12:01 | HLA-DRA*01:01/DRB1*03:01 | HLA-DQA1*05:05/DQB1*03:01
-# Solo se usa la cadena beta en DR: la alfa es monomorfica y la tabla oficial
-# usa una sola para las 5.625 entradas humanas.
+# Only the beta chain is used in DR: the alpha is monomorphic and the official
+# table uses a single one for all 5,625 human entries.
 RX_DRB = re.compile(r"(?:HLA-DRA\*\d+:\d+/|HLA-)(DRB[1-9])\*(\d+):(\d+)[NLSCAQ]?$")
-# Par alfa/beta explicito de DP y DQ.
+# Explicit alpha/beta pair of DP and DQ.
 RX_DPQ = re.compile(r"HLA-(D[PQ])A1\*(\d+):(\d+)[NLSCAQ]?/"
                     r"(?:HLA-)?(D[PQ])B1\*(\d+):(\d+)[NLSCAQ]?$")
-# Raton: el haplotipo YA es la molecula.
-RX_RATON_II = re.compile(r"H2-(I[AE][A-Za-z0-9]+)$")
+# Mouse: the haplotype IS already the molecule.
+RX_MOUSE_II = re.compile(r"H2-(I[AE][A-Za-z0-9]+)$")
 
 
 def _git_commit(repo: Path) -> str | None:
@@ -240,8 +247,8 @@ def _git_commit(repo: Path) -> str | None:
         h = r.stdout.strip()
         if not h:
             return None
-        # §19 pide el commit Y el estado del arbol: un manifiesto que apunta a
-        # un commit limpio cuando no lo estaba hace irreproducible lo que corrio.
+        # §19 asks for the commit AND the state of the tree: a manifest pointing
+        # at a clean commit when it was not makes what ran irreproducible.
         s = subprocess.run(["git", "-C", str(repo), "status", "--porcelain",
                             "--untracked-files=no"],
                            capture_output=True, text=True, timeout=10)
@@ -258,106 +265,106 @@ def _sha256(p: Path) -> str:
     return h.hexdigest()
 
 
-def claves_tabla(nombre: str) -> tuple[list[str], str | None]:
-    """Nombre de IEDB -> claves candidatas de la tabla de NetMHCpan.
+def table_keys(name: str) -> tuple[list[str], str | None]:
+    """An IEDB name -> candidate keys of the NetMHCpan table.
 
-    Devuelve (claves, motivo_si_no_hay_ninguna). Se devuelven las DOS formas que
-    el fichero usa, sin separador y con dos puntos, porque ninguna lo cubre
-    entero: `HLA-A0201` esta solo sin dos puntos y `HLA-A24:87` solo con ellos.
+    Returns (keys, reason_if_there_are_none). BOTH forms the file uses are
+    returned, separatorless and with a colon, because neither covers it whole:
+    `HLA-A0201` is only there without a colon and `HLA-A24:87` only with one.
     """
-    if not isinstance(nombre, str) or not nombre.strip():
+    if not isinstance(name, str) or not name.strip():
         return [], "nombre_vacio"
-    v = nombre.strip()
+    v = name.strip()
 
     m = RX_HLA_I.fullmatch(v)
     if m:
-        locus, campo1, campo2, sufijo = m.groups()
-        if sufijo == "N":
-            # Alelo nulo: no se expresa en superficie. No hay molecula que
-            # presente peptidos, de modo que una pseudosecuencia seria ficticia.
+        locus, field1, field2, suffix = m.groups()
+        if suffix == "N":
+            # A null allele: not expressed on the surface. There is no molecule
+            # presenting peptides, so a pseudosequence would be fictional.
             return [], "alelo_nulo"
-        return [f"HLA-{locus}{campo1}{campo2}", f"HLA-{locus}{campo1}:{campo2}"], None
+        return [f"HLA-{locus}{field1}{field2}", f"HLA-{locus}{field1}:{field2}"], None
 
-    m = RX_RATON_I.fullmatch(v)
+    m = RX_MOUSE_I.fullmatch(v)
     if m:
-        # El raton no tiene resolucion de cuatro campos: Kb YA es el alelo.
+        # The mouse has no four-field resolution: Kb IS already the allele.
         return [f"H-2-{m.group(1)}"], None
 
     return [], "no_nombra_una_molecula"
 
 
-def claves_tabla_ii(nombre: str) -> tuple[list[str], str | None]:
-    """Nombre de IEDB -> claves candidatas de la tabla de NetMHCIIpan.
+def table_keys_ii(name: str) -> tuple[list[str], str | None]:
+    """An IEDB name -> candidate keys of the NetMHCIIpan table.
 
-    Cuatro convenios, todos presentes en `pseudosequence.2016.all.X.dat`:
+    Four conventions, all present in `pseudosequence.2016.all.X.dat`:
 
         HLA-DRB1*12:01              -> DRB1_1201
-        HLA-DRA*01:01/DRB1*03:01    -> DRB1_0301   (la DRA es monomorfica)
+        HLA-DRA*01:01/DRB1*03:01    -> DRB1_0301   (DRA is monomorphic)
         HLA-DPA1*01:03/DPB1*04:01   -> HLA-DPA10103-DPB10401
         HLA-DQA1*05:05/DQB1*03:01   -> HLA-DQA10505-DQB10301
         H2-IAb                      -> H-2-IAb
 
-    En DR la tabla usa **una sola cadena alfa** para las 5.625 entradas humanas,
-    de modo que el prefijo `HLA-DRA*01:0x/` se descarta a proposito: no es que se
-    ignore informacion, es que la DRA no la aporta. Lo mismo vale para `DRA*01:02`
-    frente a `*01:01`.
+    In DR the table uses **a single alpha chain** for all 5,625 human entries, so
+    the `HLA-DRA*01:0x/` prefix is discarded on purpose: it is not that
+    information is ignored, it is that DRA contributes none. The same holds for
+    `DRA*01:02` against `*01:01`.
     """
-    if not isinstance(nombre, str) or not nombre.strip():
+    if not isinstance(name, str) or not name.strip():
         return [], "nombre_vacio"
-    v = nombre.strip()
+    v = name.strip()
 
     m = RX_DRB.fullmatch(v)
     if m:
-        locus, campo1, campo2 = m.groups()
-        return [f"{locus}_{campo1}{campo2}"], None
+        locus, field1, field2 = m.groups()
+        return [f"{locus}_{field1}{field2}"], None
 
     m = RX_DPQ.fullmatch(v)
     if m:
         iso_a, a1, a2, iso_b, b1, b2 = m.groups()
         return [f"HLA-{iso_a}A1{a1}{a2}-{iso_b}B1{b1}{b2}"], None
 
-    m = RX_RATON_II.fullmatch(v)
+    m = RX_MOUSE_II.fullmatch(v)
     if m:
         return [f"H-2-{m.group(1)}"], None
 
     return [], "no_nombra_una_molecula"
 
 
-def cadena_de_la_mutacion(pos: int, wt: str, mu: str, ps: str,
-                          pista: str | None) -> tuple[str | None, str]:
-    """Decide si una mutacion de clase II es de la cadena alfa o de la beta.
+def mutation_chain(pos: int, wt: str, mu: str, ps: str,
+                   hint: str | None) -> tuple[str | None, str]:
+    """Decide whether a class II mutation is in the alpha or the beta chain.
 
-    La posicion sola no basta: la 11 esta en las dos listas. Se prueban las dos
-    y se queda la que contenga esa posicion Y tenga en ella el residuo salvaje
-    que declara el nombre. Devuelve (cadena, motivo).
+    The position alone is not enough: 11 is in both lists. Both are tried and the
+    one that contains that position AND has in it the wild-type residue the name
+    declares is kept. Returns (chain, reason).
 
-    Si ninguna cadena tiene el salvaje declarado pero una de ellas tiene el
-    residuo MUTANTE declarado, la notacion del nombre va al reves (mutante
-    primero). Es un caso real y resoluble, no una incoherencia: ver el
-    encabezado sobre `Q74R`. Devuelve `notacion_invertida`, y entonces el
-    salvaje real es `mu` y el mutante real es `wt`.
+    If no chain has the declared wild type but one of them has the declared
+    MUTANT residue, the name's notation is the other way round (mutant first).
+    That is a real and resolvable case, not an incoherence: see the header on
+    `Q74R`. It returns `notacion_invertida`, and then the real wild type is `mu`
+    and the real mutant is `wt`.
     """
-    encajan = [c for c in ("alfa", "beta")
-               if pos in INDICE_II[c] and ps[INDICE_II[c][pos]] == wt]
-    if len(encajan) == 1:
-        return encajan[0], "residuo_salvaje_unico"
-    if not encajan:
-        if pos not in INDICE_II["alfa"] and pos not in INDICE_II["beta"]:
+    fit = [c for c in ("alfa", "beta")
+           if pos in INDEX_II[c] and ps[INDEX_II[c][pos]] == wt]
+    if len(fit) == 1:
+        return fit[0], "residuo_salvaje_unico"
+    if not fit:
+        if pos not in INDEX_II["alfa"] and pos not in INDEX_II["beta"]:
             return None, "fuera_de_las_34"
-        invertidas = [c for c in ("alfa", "beta")
-                      if pos in INDICE_II[c] and ps[INDICE_II[c][pos]] == mu]
-        if len(invertidas) == 1:
-            return invertidas[0], "notacion_invertida"
+        inverted = [c for c in ("alfa", "beta")
+                    if pos in INDEX_II[c] and ps[INDEX_II[c][pos]] == mu]
+        if len(inverted) == 1:
+            return inverted[0], "notacion_invertida"
         return None, "salvaje_no_coincide"
-    # Encaja en las dos: solo la palabra del nombre puede deshacer el empate.
-    if pista in ("alfa", "beta"):
-        return pista, "empate_resuelto_por_el_nombre"
+    # It fits both: only the word in the name can break the tie.
+    if hint in ("alfa", "beta"):
+        return hint, "empate_resuelto_por_el_nombre"
     return None, "empate_sin_pista"
 
 
-def pista_de_cadena(nombre: str) -> str | None:
-    """`H2-IEk alpha E11Q` -> 'alfa'. Solo se usa para deshacer empates."""
-    v = nombre.lower()
+def chain_hint(name: str) -> str | None:
+    """`H2-IEk alpha E11Q` -> 'alfa'. Used only to break ties."""
+    v = name.lower()
     if "alpha" in v or "alfa" in v:
         return "alfa"
     if "beta" in v:
@@ -365,26 +372,27 @@ def pista_de_cadena(nombre: str) -> str | None:
     return None
 
 
-def parsea_mutante(nombre: str) -> tuple[str, list[tuple[str, int, str]]]:
+def parse_mutant(name: str) -> tuple[str, list[tuple[str, int, str]]]:
     """`HLA-B*27:05 D74Y D77N mutant` -> ('HLA-B*27:05', [(D,74,Y), (D,77,N)]).
 
-    Las mutaciones se leen SIEMPRE del nombre, nunca de la columna `mutaciones`
-    del inventario del 30 nov, que perdia la segunda de este mismo alelo: tenia
-    solo `D77N` y se dejaba `D74Y`, que tambien cae dentro de las 34.
+    The mutations are ALWAYS read from the name, never from the `mutaciones`
+    column of the 30 Nov inventory, which lost the second one of this very
+    allele: it had only `D77N` and left out `D74Y`, which also falls inside
+    the 34.
     """
-    # `mutant` puede ir en medio y no solo al final: en
-    # `HLA-DRA*01:01 F54C mutant/DRB1*01:01` quedaba pegado a la barra y la base
-    # no casaba con ningun convenio de nombre.
-    v = re.sub(r"\bmutant\b", "", nombre.strip(), flags=re.IGNORECASE)
-    muts = [(wt, int(pos), mu) for wt, pos, mu in RX_MUTACION.findall(v)]
+    # `mutant` can sit in the middle and not only at the end: in
+    # `HLA-DRA*01:01 F54C mutant/DRB1*01:01` it ended up stuck to the slash and
+    # the base matched no naming convention.
+    v = re.sub(r"\bmutant\b", "", name.strip(), flags=re.IGNORECASE)
+    muts = [(wt, int(pos), mu) for wt, pos, mu in RX_MUTATION.findall(v)]
     base = v
     for wt, pos, mu in muts:
         base = base.replace(f"{wt}{pos}{mu}", "")
-    # La palabra de cadena ya se leyo aparte con `pista_de_cadena`; en la base
-    # estorba, porque `H2-IEk alpha` no casa con ningun convenio.
+    # The chain word was already read separately with `chain_hint`; in the base
+    # it gets in the way, because `H2-IEk alpha` matches no convention.
     base = re.sub(r"\b(alpha|alfa|beta)\b", "", base, flags=re.IGNORECASE)
     base = base.replace(",", " ")
-    # `DRA*01:01 F54C mutant/DRB1*01:01` deja la barra pegada al hueco.
+    # `DRA*01:01 F54C mutant/DRB1*01:01` leaves the slash stuck to the gap.
     base = re.sub(r"\s+", " ", base).replace(" /", "/").replace("/ ", "/").strip()
     return base, muts
 
@@ -392,317 +400,321 @@ def parsea_mutante(nombre: str) -> tuple[str, list[tuple[str, int, str]]]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean", required=True, type=Path,
-                    help="directorio del export limpio (censo de alelos y filas)")
-    ap.add_argument("--tabla", type=Path,
+                    help="clean export directory (census of alleles and rows)")
+    ap.add_argument("--table", type=Path,
                     default=Path("reference/pseudosequences/pseudosequences.netmhcpan.34aa.csv"))
-    ap.add_argument("--tabla-ii", type=Path,
+    ap.add_argument("--table-ii", type=Path,
                     default=Path("reference/pseudosequences/official_dtu_20261201/"
                                  "pseudosequence.2016.all.X.dat"),
-                    help="tabla oficial de clase II de NetMHCIIpan (15 alfa + 19 beta)")
-    ap.add_argument("--derivadas", type=Path,
+                    help="NetMHCIIpan's official class II table (15 alpha + 19 beta)")
+    ap.add_argument("--derived", type=Path,
                     default=Path("reference/alleles/own_derivations.csv"),
-                    help=("pseudosecuencias derivadas por nosotros para alelos que "
-                          "ninguna tabla oficial trae, con su procedencia"))
-    ap.add_argument("--abortar-mutante-incoherente", action="store_true",
-                    help=("aborta si el residuo salvaje de un mutante de clase II "
-                          "no coincide, en lugar de dejarlo sin resolver"))
+                    help=("pseudosequences we derived ourselves for alleles no "
+                          "official table carries, with their provenance"))
+    ap.add_argument("--abort-on-incoherent-mutant", action="store_true",
+                    help=("abort if a class II mutant's wild-type residue does not "
+                          "match, instead of leaving it unresolved"))
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--format", choices=("parquet", "csv", "both"), default="parquet",
-                    help=("formato de salida. Por omision solo Parquet (decision de\n"
-                          "Laura del 27 nov); aqui la tabla son cientos de filas, asi\n"
-                          "que `both` no cuesta nada si se quiere mirar a ojo."))
+                    help=("output format. Only Parquet by default (Laura's decision\n"
+                          "of 27 Nov); here the table is a few hundred rows, so\n"
+                          "`both` costs nothing if you want to look at it by eye."))
     args = ap.parse_args()
 
     repo = Path(__file__).resolve().parents[3]
 
-    # ---------------- censo de alelos, del export limpio ----------------
-    ficheros = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
-    if not ficheros:
-        print(f"ERROR: ningun mhc_export_full_slim.parquet bajo {args.clean}",
+    # ---------------- allele census, from the clean export ----------------
+    files = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
+    if not files:
+        print(f"ERROR: no mhc_export_full_slim.parquet under {args.clean}",
               file=sys.stderr)
         return 2
 
-    filas = []
-    for f in ficheros:
-        especie, clase, familia = f.parts[-4], f.parts[-3], f.parts[-2]
+    rows = []
+    for f in files:
+        species, cls, family = f.parts[-4], f.parts[-3], f.parts[-2]
         d = pd.read_parquet(f, columns=["mhc_restriction__name"])
         g = d.mhc_restriction__name.fillna("").value_counts()
-        for alelo, n in g.items():
-            filas.append({"especie": especie, "clase": clase, "familia": familia,
-                          "alelo": alelo, "filas": int(n)})
-    cen = pd.DataFrame(filas).sort_values(["clase", "familia", "filas"],
-                                          ascending=[True, True, False])
-    print(f"alelos en el export: {len(cen)} | filas {cen.filas.sum():,}")
+        for allele, n in g.items():
+            rows.append({"especie": species, "clase": cls, "familia": family,
+                         "alelo": allele, "filas": int(n)})
+    census = pd.DataFrame(rows).sort_values(["clase", "familia", "filas"],
+                                            ascending=[True, True, False])
+    print(f"alleles in the export: {len(census)} | rows {census.filas.sum():,}")
 
-    # ---------------- tabla de clase I ----------------
-    tab = pd.read_csv(args.tabla)
+    # ---------------- class I table ----------------
+    tab = pd.read_csv(args.table)
     if set(tab.columns) != {"allele", "pseudosequence"}:
-        print(f"ERROR: columnas inesperadas en {args.tabla}: {tab.columns.tolist()}",
+        print(f"ERROR: unexpected columns in {args.table}: {tab.columns.tolist()}",
               file=sys.stderr)
         return 2
-    malas = tab[tab.pseudosequence.str.len() != 34]
-    if len(malas):
-        print(f"ERROR: {len(malas)} entradas de la tabla no miden 34 aa",
+    bad = tab[tab.pseudosequence.str.len() != 34]
+    if len(bad):
+        print(f"ERROR: {len(bad)} table entries are not 34 aa long",
               file=sys.stderr)
         return 2
-    # Claves repetidas: inofensivas si las copias son identicas, veneno si no.
-    # `HLA-B51:12` tiene dos pseudosecuencias distintas en el fichero, y un
-    # `to_dict()` se habria quedado con la ultima sin decir nada.
-    nunicas = tab.groupby("allele").pseudosequence.nunique()
-    conflictivas = set(nunicas[nunicas > 1].index)
-    repetidas = int(tab.allele.duplicated().sum())
+    # Repeated keys: harmless if the copies are identical, poison if not.
+    # `HLA-B51:12` has two different pseudosequences in the file, and a
+    # `to_dict()` would have kept the last one without saying a word.
+    n_unique = tab.groupby("allele").pseudosequence.nunique()
+    conflicting = set(n_unique[n_unique > 1].index)
+    duplicated_keys = int(tab.allele.duplicated().sum())
     PS = {k: v for k, v in tab.set_index("allele").pseudosequence.to_dict().items()
-          if k not in conflictivas}
-    print(f"tabla de clase I: {len(PS):,} claves utilizables, todas de 34 aa "
-          f"| {repetidas} entradas repetidas, {len(conflictivas)} en conflicto: "
-          f"{sorted(conflictivas) or 'ninguna'}")
+          if k not in conflicting}
+    print(f"class I table: {len(PS):,} usable keys, all 34 aa "
+          f"| {duplicated_keys} repeated entries, {len(conflicting)} in conflict: "
+          f"{sorted(conflicting) or 'none'}")
 
-    # ---------------- tabla de clase II ----------------
-    # Formato `clave<TAB>34 aa` de la tabla oficial de NetMHCIIpan. Mismo
-    # tratamiento de claves repetidas que en clase I: si dos copias discrepan, la
-    # clave se retira en lugar de quedarse con la ultima en silencio.
-    vistas: dict[str, set[str]] = {}
-    for linea in args.tabla_ii.read_text().splitlines():
-        if not linea.strip():
+    # ---------------- class II table ----------------
+    # `key<TAB>34 aa` format of NetMHCIIpan's official table. Same treatment of
+    # repeated keys as in class I: if two copies disagree, the key is removed
+    # instead of silently keeping the last one.
+    seen: dict[str, set[str]] = {}
+    for line in args.table_ii.read_text().splitlines():
+        if not line.strip():
             continue
-        partes = linea.split()
-        if len(partes) < 2:
+        parts = line.split()
+        if len(parts) < 2:
             continue
-        vistas.setdefault(partes[0], set()).add(partes[1])
-    malas_ii = {k: v for k, v in vistas.items()
-                if any(len(s) != 34 for s in v)}
-    if malas_ii:
-        print(f"ERROR: {len(malas_ii)} entradas de {args.tabla_ii} no miden 34 aa",
+        seen.setdefault(parts[0], set()).add(parts[1])
+    bad_ii = {k: v for k, v in seen.items()
+              if any(len(s) != 34 for s in v)}
+    if bad_ii:
+        print(f"ERROR: {len(bad_ii)} entries of {args.table_ii} are not 34 aa long",
               file=sys.stderr)
         return 2
-    conflictivas_ii = {k for k, v in vistas.items() if len(v) > 1}
-    PS_II = {k: next(iter(v)) for k, v in vistas.items() if k not in conflictivas_ii}
-    print(f"tabla de clase II: {len(PS_II):,} claves utilizables, todas de 34 aa "
-          f"| {len(conflictivas_ii)} en conflicto: "
-          f"{sorted(conflictivas_ii) or 'ninguna'}")
+    conflicting_ii = {k for k, v in seen.items() if len(v) > 1}
+    PS_II = {k: next(iter(v)) for k, v in seen.items() if k not in conflicting_ii}
+    print(f"class II table: {len(PS_II):,} usable keys, all 34 aa "
+          f"| {len(conflicting_ii)} in conflict: "
+          f"{sorted(conflicting_ii) or 'none'}")
 
-    # ---------------- derivaciones propias ----------------
+    # ---------------- our own derivations ----------------
     DERIV: dict[str, str] = {}
-    if args.derivadas.exists():
-        dv = pd.read_csv(args.derivadas)
+    if args.derived.exists():
+        dv = pd.read_csv(args.derived)
         for t in dv.itertuples(index=False):
             if len(str(t.pseudosecuencia)) != 34:
-                print(f"ERROR: la derivacion de {t.alelo} no mide 34 aa",
+                print(f"ERROR: the derivation of {t.alelo} is not 34 aa long",
                       file=sys.stderr)
                 return 2
             DERIV[str(t.alelo)] = str(t.pseudosecuencia)
-        print(f"derivaciones propias: {len(DERIV)} ({', '.join(sorted(DERIV))})")
+        print(f"own derivations: {len(DERIV)} ({', '.join(sorted(DERIV))})")
     else:
-        print(f"AVISO: no existe {args.derivadas}; sin derivaciones propias")
+        print(f"WARNING: {args.derived} does not exist; no own derivations")
 
-    # ---------------- resolucion, alelo a alelo ----------------
-    salida = []
-    abortar: list[str] = []
-    incoherentes: list[str] = []
-    for r in cen.itertuples(index=False):
-        fila = {"especie": r.especie, "clase": r.clase, "familia": r.familia,
-                "alelo": r.alelo, "filas": r.filas, "alelo_base": None,
-                "clave_tabla": None, "fuente": None, "mutaciones": None,
-                "cadenas_mutadas": None, "n_x": 0,
-                "mutaciones_en_34": 0, "mutaciones_fuera_34": 0,
-                "notacion_invertida": 0,
-                "pseudosecuencia": None, "igual_al_salvaje": None,
-                "estado": None}
+    # ---------------- resolution, allele by allele ----------------
+    out_rows = []
+    abort: list[str] = []
+    incoherent_list: list[str] = []
+    for r in census.itertuples(index=False):
+        row = {"especie": r.especie, "clase": r.clase, "familia": r.familia,
+               "alelo": r.alelo, "filas": r.filas, "alelo_base": None,
+               "clave_tabla": None, "fuente": None, "mutaciones": None,
+               "cadenas_mutadas": None, "n_x": 0,
+               "mutaciones_en_34": 0, "mutaciones_fuera_34": 0,
+               "notacion_invertida": 0,
+               "pseudosecuencia": None, "igual_al_salvaje": None,
+               "estado": None}
 
-        es_mutante = "mutant" in r.alelo.lower()
-        if es_mutante:
-            base, muts = parsea_mutante(r.alelo)
-            fila["alelo_base"] = base
-            fila["mutaciones"] = ";".join(f"{w}{p}{m}" for w, p, m in muts) or None
+        is_mutant = "mutant" in r.alelo.lower()
+        if is_mutant:
+            base, muts = parse_mutant(r.alelo)
+            row["alelo_base"] = base
+            row["mutaciones"] = ";".join(f"{w}{p}{m}" for w, p, m in muts) or None
         else:
             base, muts = r.alelo, []
 
-        es_clase_i = r.familia in FAMILIAS_CLASE_I
-        TAB = PS if es_clase_i else PS_II
-        conf = conflictivas if es_clase_i else conflictivas_ii
+        is_class_i = r.familia in CLASS_I_FAMILIES
+        TAB = PS if is_class_i else PS_II
+        conf = conflicting if is_class_i else conflicting_ii
 
-        candidatas, motivo = (claves_tabla(base) if es_clase_i
-                              else claves_tabla_ii(base))
-        if not candidatas:
-            fila["estado"] = motivo
-            salida.append(fila)
+        candidate_keys, reason = (table_keys(base) if is_class_i
+                              else table_keys_ii(base))
+        if not candidate_keys:
+            row["estado"] = reason
+            out_rows.append(row)
             continue
 
-        clave = next((k for k in candidatas if k in TAB), None)
-        fila["clave_tabla"] = clave or candidatas[0]
-        if clave is not None:
-            salvaje, fila["fuente"] = TAB[clave], "tabla_oficial"
+        key = next((k for k in candidate_keys if k in TAB), None)
+        row["clave_tabla"] = key or candidate_keys[0]
+        if key is not None:
+            wild, row["fuente"] = TAB[key], "tabla_oficial"
         elif base in DERIV:
-            # Derivaciones propias, con su procedencia y su verificacion en
-            # reference/alleles/own_derivations.csv. Se consultan DESPUES de la
-            # tabla oficial, nunca en lugar de ella.
-            salvaje, fila["fuente"] = DERIV[base], "derivada_propia"
-            fila["clave_tabla"] = base
-        elif any(k in conf for k in candidatas):
-            fila["estado"] = "conflicto_en_tabla"
-            salida.append(fila)
+            # Our own derivations, with their provenance and verification in
+            # reference/alleles/own_derivations.csv. They are consulted AFTER the
+            # official table, never instead of it.
+            wild, row["fuente"] = DERIV[base], "derivada_propia"
+            row["clave_tabla"] = base
+        elif any(k in conf for k in candidate_keys):
+            row["estado"] = "conflicto_en_tabla"
+            out_rows.append(row)
             continue
         else:
-            # Alelo bien formado pero ausente de la tabla y sin derivacion. Es
-            # derivable de su secuencia con las 34 posiciones; no se inventa.
-            fila["estado"] = "sin_entrada_en_tabla"
-            salida.append(fila)
+            # A well-formed allele, but absent from the table and with no
+            # derivation. It is derivable from its sequence with the 34
+            # positions; it is not made up.
+            row["estado"] = "sin_entrada_en_tabla"
+            out_rows.append(row)
             continue
 
-        seq = list(salvaje)
-        pista = pista_de_cadena(r.alelo) if es_mutante else None
-        detalle: list[str] = []
-        incoherente = False
+        seq = list(wild)
+        hint = chain_hint(r.alelo) if is_mutant else None
+        detail: list[str] = []
+        incoherent = False
         for wt, pos, mu in muts:
-            if es_clase_i:
-                i = INDICE_34.get(pos)
+            if is_class_i:
+                i = INDEX_34.get(pos)
                 if i is None:
-                    fila["mutaciones_fuera_34"] += 1
-                    detalle.append(f"fuera:{wt}{pos}{mu}")
+                    row["mutaciones_fuera_34"] += 1
+                    detail.append(f"fuera:{wt}{pos}{mu}")
                     continue
                 if seq[i] != wt:
                     if seq[i] == mu:
-                        # Notacion invertida (mutante primero): el salvaje real
-                        # es mu, que es lo que la tabla tiene, y el mutante real
-                        # es wt. Mismo criterio que en clase II.
+                        # Inverted notation (mutant first): the real wild-type
+                        # is mu, which is what the table carries, and the real
+                        # mutant is wt. Same criterion as in class II.
                         seq[i] = wt
-                        fila["mutaciones_en_34"] += 1
-                        fila["notacion_invertida"] += 1
-                        detalle.append(f"en34:invertida:{mu}{pos}{wt}")
+                        row["mutaciones_en_34"] += 1
+                        row["notacion_invertida"] += 1
+                        detail.append(f"en34:invertida:{mu}{pos}{wt}")
                         continue
-                    abortar.append(
+                    abort.append(
                         f"{r.alelo}: la mutacion {wt}{pos}{mu} declara {wt} pero "
-                        f"la tabla tiene {seq[i]} en la posicion {pos} de {clave}")
+                        f"la tabla tiene {seq[i]} en la posicion {pos} de {key}")
                     continue
                 seq[i] = mu
-                fila["mutaciones_en_34"] += 1
-                detalle.append(f"en34:{wt}{pos}{mu}")
+                row["mutaciones_en_34"] += 1
+                detail.append(f"en34:{wt}{pos}{mu}")
                 continue
 
-            cadena, por_que = cadena_de_la_mutacion(pos, wt, mu, "".join(seq), pista)
-            if cadena is None:
-                if por_que == "fuera_de_las_34":
-                    fila["mutaciones_fuera_34"] += 1
-                    detalle.append(f"fuera:{wt}{pos}{mu}")
+            chain, why = mutation_chain(pos, wt, mu, "".join(seq), hint)
+            if chain is None:
+                if why == "fuera_de_las_34":
+                    row["mutaciones_fuera_34"] += 1
+                    detail.append(f"fuera:{wt}{pos}{mu}")
                     continue
-                # El salvaje no cuadra, o encaja en las dos cadenas sin pista:
-                # en los dos casos NO sabemos cual es la molecula.
-                incoherente = True
-                detalle.append(f"{por_que}:{wt}{pos}{mu}")
+                # The wild-type does not match, or it fits both chains with no
+                # hint: in both cases we do NOT know which molecule it is.
+                incoherent = True
+                detail.append(f"{why}:{wt}{pos}{mu}")
                 continue
-            i2 = INDICE_II[cadena][pos]
-            if por_que == "notacion_invertida":
+            i2 = INDEX_II[chain][pos]
+            if why == "notacion_invertida":
                 seq[i2] = wt
-                fila["mutaciones_en_34"] += 1
-                fila["notacion_invertida"] += 1
-                detalle.append(f"{cadena}:invertida:{mu}{pos}{wt}")
+                row["mutaciones_en_34"] += 1
+                row["notacion_invertida"] += 1
+                detail.append(f"{chain}:invertida:{mu}{pos}{wt}")
             else:
                 seq[i2] = mu
-                fila["mutaciones_en_34"] += 1
-                detalle.append(f"{cadena}:{wt}{pos}{mu}")
+                row["mutaciones_en_34"] += 1
+                detail.append(f"{chain}:{wt}{pos}{mu}")
 
-        fila["cadenas_mutadas"] = ";".join(detalle) or None
-        if incoherente:
-            # Las dos lecturas posibles dan pseudosecuencias distintas, de modo
-            # que emitir una seria inventarse la molecula. Se deja sin resolver.
-            fila["estado"] = "mutante_incoherente"
-            incoherentes.append(f"{r.alelo} [{r.filas} filas]: {fila['cadenas_mutadas']}")
-            salida.append(fila)
+        row["cadenas_mutadas"] = ";".join(detail) or None
+        if incoherent:
+            # The two possible readings give different pseudosequences, so
+            # emitting one would be making the molecule up. Left unresolved.
+            row["estado"] = "mutante_incoherente"
+            incoherent_list.append(f"{r.alelo} [{r.filas} rows]: {row['cadenas_mutadas']}")
+            out_rows.append(row)
             continue
 
-        nueva = "".join(seq)
-        fila["pseudosecuencia"] = nueva
-        fila["n_x"] = nueva.count("X")
-        fila["igual_al_salvaje"] = bool(nueva == salvaje)
-        if es_mutante:
-            fila["estado"] = "mutante_desde_salvaje"
-        elif fila["fuente"] == "derivada_propia":
-            fila["estado"] = "derivada_propia"
+        new_ps = "".join(seq)
+        row["pseudosecuencia"] = new_ps
+        row["n_x"] = new_ps.count("X")
+        row["igual_al_salvaje"] = bool(new_ps == wild)
+        if is_mutant:
+            row["estado"] = "mutante_desde_salvaje"
+        elif row["fuente"] == "derivada_propia":
+            row["estado"] = "derivada_propia"
         else:
-            fila["estado"] = "tabla_clase_I" if es_clase_i else "tabla_clase_II"
-        salida.append(fila)
+            row["estado"] = "tabla_clase_I" if is_class_i else "tabla_clase_II"
+        out_rows.append(row)
 
-    if abortar:
-        # No es un aviso: un residuo salvaje que no cuadra significa que la
-        # numeracion no es la madura o que el alelo base no es el que creemos,
-        # y en los dos casos la pseudosecuencia resultante seria falsa.
-        print("\nERROR: residuo salvaje incoherente con la tabla:", file=sys.stderr)
-        for m in abortar:
+    if abort:
+        # This is not a warning: a wild-type residue that does not match means
+        # the numbering is not the mature one or the base allele is not the one
+        # we think, and in both cases the resulting pseudosequence would be false.
+        print("\nERROR: wild-type residue incoherent with the table:",
+              file=sys.stderr)
+        for m in abort:
             print(f"  {m}", file=sys.stderr)
         return 3
 
-    if incoherentes:
-        # No es un silencio: se avisa, se cuenta y queda en el manifiesto. Pero
-        # tampoco tumba la ejecucion por un pufiado de filas cuyo problema es la
-        # etiqueta de IEDB y no nuestros datos.
-        print(f"\nAVISO: {len(incoherentes)} mutante(s) de clase II sin resolver, "
-              f"porque el residuo salvaje declarado no coincide con la tabla:",
+    if incoherent_list:
+        # This is not a silence: it warns, it counts and it goes into the
+        # manifest. But neither does it bring the run down over a handful of rows
+        # whose problem is IEDB's label and not our data.
+        print(f"\nWARNING: {len(incoherent_list)} class II mutant(s) unresolved, "
+              f"because the declared wild-type residue does not match the table:",
               file=sys.stderr)
-        for m in incoherentes:
+        for m in incoherent_list:
             print(f"  {m}", file=sys.stderr)
-        if args.abortar_mutante_incoherente:
-            print("  (--abortar-mutante-incoherente)", file=sys.stderr)
+        if args.abort_on_incoherent_mutant:
+            print("  (--abort-on-incoherent-mutant)", file=sys.stderr)
             return 3
 
-    S = pd.DataFrame(salida)
+    S = pd.DataFrame(out_rows)
 
-    # ---------------- verificacion ----------------
-    con = S[S.pseudosecuencia.notna()]
-    fallos = []
-    if (con.pseudosecuencia.str.len() != 34).any():
-        fallos.append("hay pseudosecuencias que no miden 34 aa")
-    if not con.pseudosecuencia.apply(lambda s: set(s) <= AA_PERMITIDOS).all():
-        malas = con[~con.pseudosecuencia.apply(lambda s: set(s) <= AA_PERMITIDOS)]
-        fallos.append("hay pseudosecuencias con letras fuera de los 20 canonicos "
-                      f"y la X: {sorted(set(''.join(malas.pseudosecuencia)) - AA_PERMITIDOS)}")
-    mut = con[con.estado == "mutante_desde_salvaje"]
+    # ---------------- verification ----------------
+    resolved = S[S.pseudosecuencia.notna()]
+    failures = []
+    if (resolved.pseudosecuencia.str.len() != 34).any():
+        failures.append("there are pseudosequences that are not 34 aa long")
+    if not resolved.pseudosecuencia.apply(lambda s: set(s) <= AA_ALLOWED).all():
+        bad = resolved[~resolved.pseudosecuencia.apply(lambda s: set(s) <= AA_ALLOWED)]
+        failures.append(
+            "there are pseudosequences with letters outside the 20 canonical ones "
+            f"and X: {sorted(set(''.join(bad.pseudosecuencia)) - AA_ALLOWED)}")
+    mut = resolved[resolved.estado == "mutante_desde_salvaje"]
     if len(mut) and not (mut.mutaciones_en_34 + mut.mutaciones_fuera_34 > 0).all():
-        fallos.append("hay un mutante sin ninguna mutacion parseada del nombre")
-    if fallos:
-        print("\nERROR de verificacion:", file=sys.stderr)
-        for f in fallos:
+        failures.append("there is a mutant with no mutation parsed from the name")
+    if failures:
+        print("\nVERIFICATION ERROR:", file=sys.stderr)
+        for f in failures:
             print(f"  {f}", file=sys.stderr)
         return 3
 
-    # ---------------- informe ----------------
+    # ---------------- report ----------------
     tot = int(S.filas.sum())
-    print("\nestado                 alelos        filas      %")
-    g = S.groupby("estado").agg(alelos=("alelo", "size"), filas=("filas", "sum"))
-    for est, row in g.sort_values("filas", ascending=False).iterrows():
-        print(f"  {est:<22s} {row.alelos:>5d} {row.filas:>12,d} {row.filas/tot*100:>6.2f}")
-    print(f"\n  RESUELTO               {len(con):>5d} {con.filas.sum():>12,d} "
-          f"{con.filas.sum()/tot*100:>6.2f}")
+    print("\nstate                  alleles       rows      %")
+    g = S.groupby("estado").agg(alleles=("alelo", "size"), rows=("filas", "sum"))
+    for state, row in g.sort_values("rows", ascending=False).iterrows():
+        print(f"  {state:<22s} {row.alleles:>5d} {row.rows:>12,d} "
+              f"{row.rows/tot*100:>6.2f}")
+    print(f"\n  RESOLVED               {len(resolved):>5d} "
+          f"{resolved.filas.sum():>12,d} {resolved.filas.sum()/tot*100:>6.2f}")
     if len(mut):
-        print(f"\nmutantes: {len(mut)} alelos, {int(mut.mutaciones_en_34.sum())} mutaciones "
-              f"dentro de las 34 y {int(mut.mutaciones_fuera_34.sum())} fuera; "
-              f"{int((~mut.igual_al_salvaje.astype(bool)).sum())} cambian su "
-              f"pseudosecuencia")
+        print(f"\nmutants: {len(mut)} alleles, {int(mut.mutaciones_en_34.sum())} "
+              f"mutations inside the 34 and {int(mut.mutaciones_fuera_34.sum())} "
+              f"outside; {int((~mut.igual_al_salvaje.astype(bool)).sum())} change "
+              f"their pseudosequence")
 
-    # ---------------- salida ----------------
+    # ---------------- output ----------------
     args.out.mkdir(parents=True, exist_ok=True)
     p = args.out / "allele_pseudosequences.parquet"
-    escritos = []
+    written = []
     if args.format in ("parquet", "both"):
         S.to_parquet(p, index=False)
-        escritos.append(p)
+        written.append(p)
     if args.format in ("csv", "both"):
         c = args.out / "allele_pseudosequences.csv"
         S.to_csv(c, index=False)
-        escritos.append(c)
+        written.append(c)
 
     man = {
         "generado_por": "data_pipeline/scripts/alleles/build_allele_pseudosequences.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "fuente_censo": str(args.clean),
-        "fuente_tabla_clase_I": str(args.tabla),
-        "sha256_tabla_clase_I": _sha256(args.tabla),
+        "fuente_tabla_clase_I": str(args.table),
+        "sha256_tabla_clase_I": _sha256(args.table),
         "alelos_tabla_clase_I": len(PS),
         "defectos_tabla_clase_I": {
             "entradas": int(len(tab)),
             "claves_distintas": int(tab.allele.nunique()),
-            "entradas_repetidas": repetidas,
-            "claves_en_conflicto": sorted(conflictivas),
+            "entradas_repetidas": duplicated_keys,
+            "claves_en_conflicto": sorted(conflicting),
             "nota_conflicto": ("claves con MAS DE UNA pseudosecuencia distinta; se "
                                "retiran del lookup en lugar de quedarse con la "
                                "ultima en silencio"),
@@ -713,19 +725,19 @@ def main() -> int:
                          "dos para cada alelo"),
             },
         },
-        "fuente_tabla_clase_II": str(args.tabla_ii),
-        "sha256_tabla_clase_II": _sha256(args.tabla_ii),
+        "fuente_tabla_clase_II": str(args.table_ii),
+        "sha256_tabla_clase_II": _sha256(args.table_ii),
         "alelos_tabla_clase_II": len(PS_II),
-        "claves_en_conflicto_clase_II": sorted(conflictivas_ii),
-        "fuente_derivadas": str(args.derivadas) if args.derivadas.exists() else None,
-        "sha256_derivadas": (_sha256(args.derivadas)
-                             if args.derivadas.exists() else None),
+        "claves_en_conflicto_clase_II": sorted(conflicting_ii),
+        "fuente_derivadas": str(args.derived) if args.derived.exists() else None,
+        "sha256_derivadas": (_sha256(args.derived)
+                             if args.derived.exists() else None),
         "derivadas": sorted(DERIV),
         "posiciones_34_numeracion": "proteina madura, sin el peptido senal de 24 aa",
-        "posiciones_34": list(POSICIONES_34),
+        "posiciones_34": list(POSITIONS_34),
         "posiciones_clase_II": {
-            "alfa": list(POSICIONES_II_ALFA),
-            "beta": list(POSICIONES_II_BETA),
+            "alfa": list(POSITIONS_II_ALPHA),
+            "beta": list(POSITIONS_II_BETA),
             "senal_alfa_DRA": 25,
             "senal_beta_DRB": 29,
             "senal_beta_raton_IA": 27,
@@ -736,20 +748,20 @@ def main() -> int:
                               "DRB1*15:01; corroborado ademas contra el epitopo "
                               "compartido de la artritis en beta70-71-74"),
         },
-        "mutantes_incoherentes": incoherentes,
+        "mutantes_incoherentes": incoherent_list,
         "residuos_X": {
-            "alelos": int((con.n_x > 0).sum()),
-            "filas": int(con.loc[con.n_x > 0, "filas"].sum()),
+            "alelos": int((resolved.n_x > 0).sum()),
+            "filas": int(resolved.loc[resolved.n_x > 0, "filas"].sum()),
             "nota": ("X = residuo no determinado EN LA FUENTE OFICIAL, no un "
                      "defecto nuestro. Se acepta (decision de Laura, 1 dic 2026); "
                      "la columna n_x lo cuenta por alelo"),
         },
         "alelos": len(S),
         "filas_dataset": tot,
-        "por_estado": {k: {"alelos": int(v.alelos), "filas": int(v.filas)}
+        "por_estado": {k: {"alelos": int(v.alleles), "filas": int(v.rows)}
                        for k, v in g.iterrows()},
-        "resueltos_alelos": int(len(con)),
-        "resueltos_filas": int(con.filas.sum()),
+        "resueltos_alelos": int(len(resolved)),
+        "resueltos_filas": int(resolved.filas.sum()),
         "mutantes": {
             "alelos": int(len(mut)),
             "mutaciones_en_34": int(mut.mutaciones_en_34.sum()) if len(mut) else 0,
@@ -758,23 +770,23 @@ def main() -> int:
             "notacion_invertida_alelos": (
                 sorted(mut.loc[mut.notacion_invertida > 0, "alelo"].tolist())
                 if len(mut) else []),
-            "verificacion": ("el residuo salvaje de cada mutacion dentro de las 34 "
+            "verificacion": ("el residuo wild de cada mutacion dentro de las 34 "
                              "coincide con la tabla; el script aborta si no, salvo "
                              "la notacion invertida (mutante escrito primero), que "
                              "se reconoce porque la tabla tiene el residuo MUTANTE "
                              "en esa posicion y se cuenta aparte"),
         },
         "sin_resolver": {
-            est: {"alelos": int(v.alelos), "filas": int(v.filas)}
+            est: {"alelos": int(v.alleles), "filas": int(v.rows)}
             for est, v in g.iterrows()
             if est not in ("tabla_clase_I", "tabla_clase_II",
                            "mutante_desde_salvaje", "derivada_propia")
         },
-        "sha256_salida": {f.name: _sha256(f) for f in escritos},
+        "sha256_salida": {f.name: _sha256(f) for f in written},
     }
     (args.out / "manifest.json").write_text(json.dumps(man, indent=2,
                                                        ensure_ascii=False))
-    print("\nSalida: " + ", ".join(str(f) for f in escritos))
+    print("\nSalida: " + ", ".join(str(f) for f in written))
     print(f"Manifiesto: {args.out/'manifest.json'}\nDONE")
     return 0
 

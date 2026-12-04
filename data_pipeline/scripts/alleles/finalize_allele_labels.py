@@ -1,101 +1,105 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-finalize_allele_labels.py — Asignacion MAXIMA de alelo, y eliminacion de lo que
-no se puede usar.
+finalize_allele_labels.py — MAXIMUM allele assignment, and removal of what cannot
+be used.
 
-PARA QUE
+Note on naming: the rule names that land in the `alelo_origen` column, the
+column names of the curated reference CSV, the output CSV names and the manifest
+keys stay in Spanish, because they name data written to disk or a versioned
+reference file.
+
+WHAT FOR
 --------
-Tras el rescate por tipaje del donante (`rescue_allele_from_typing.py` +
-`apply_allele_rescue.py`) quedaban 158.121 filas de HLA-DR, 21.812 de serotipos
-de clase I y un surtido de cadenas sueltas y familias desnudas cuya etiqueta
-**no nombra una molecula**, y a las que por tanto no se les puede poner
-pseudosecuencia. Este script agota las vias de asignacion que tienen fundamento
-y **borra el resto**, de modo que a partir de aqui todas las filas del export
-nombran una molecula concreta.
+After the donor-typing rescue (`rescue_allele_from_typing.py` +
+`apply_allele_rescue.py`) there were still 158,121 HLA-DR rows, 21,812 class I
+serotype rows and an assortment of lone chains and bare families whose label
+**does not name a molecule**, and which therefore cannot be given a
+pseudosequence. This script exhausts the assignment routes that have a basis and
+**deletes the rest**, so that from here on every row of the export names a
+specific molecule.
 
-El orden importa: cada fila la resuelve la PRIMERA regla que puede, y la columna
-`alelo_origen` deja constancia de cual fue, para poder rehacer cualquier analisis
-excluyendo las reglas que a uno no le convenzan.
+The order matters: each row is resolved by the FIRST rule that can, and the
+`alelo_origen` column records which one it was, so any analysis can be redone
+excluding the rules one is not convinced by.
 
-LAS SIETE REGLAS, EN ORDEN DE PRECEDENCIA
------------------------------------------
-R0 `normalizacion_dra`  — EXACTA.
-    `HLA-DRA*01:01/DRB1*01:01` y `HLA-DRB1*01:01` son **la misma molecula**: la
-    cadena alfa de DR es practicamente monomorfica (todo el mundo expresa
-    DRA*01:01 y sus variantes no cambian el surco), de modo que la molecula DR
-    queda determinada solo por la cadena beta. Se normaliza al nombre de la
-    beta, lo que **fusiona etiquetas** que hasta ahora se contaban aparte.
-    Corolario que conviene tener presente: `HLA-DRB1*xx:yy` a secas ya es una
-    molecula completa, al contrario que `HLA-DPB1*xx:yy`, donde la alfa SI es
-    polimorfica y falta de verdad.
+THE SEVEN RULES, IN ORDER OF PRECEDENCE
+---------------------------------------
+R0 `normalizacion_dra`  — EXACT.
+    `HLA-DRA*01:01/DRB1*01:01` and `HLA-DRB1*01:01` are **the same molecule**:
+    DR's alpha chain is practically monomorphic (everybody expresses DRA*01:01
+    and its variants do not change the groove), so the DR molecule is determined
+    by the beta chain alone. It is normalised to the beta's name, which
+    **merges labels** that until now were counted separately.
+    A corollary worth bearing in mind: bare `HLA-DRB1*xx:yy` is already a
+    complete molecule, unlike `HLA-DPB1*xx:yy`, where the alpha IS polymorphic
+    and is genuinely missing.
 
-R1 `iedb` — la etiqueta ya nombra una molecula. No se toca.
+R1 `iedb` — the label already names a molecule. Left alone.
 
-R2 `tipaje_donante` — ya aplicada aguas arriba: el tipaje del donante dejaba un
-    unico candidato compatible con la etiqueta.
+R2 `tipaje_donante` — already applied upstream: the donor's typing left a single
+    candidate compatible with the label.
 
-R3 `dominancia_drb1` — el conjunto de candidatos es 1 x DRB1 + 1 x DRB3/4/5.
-    Se asigna el DRB1, porque DRB1 se expresa sustancialmente mas que los loci
-    secundarios DRB3/DRB4/DRB5, que ademas solo estan presentes en algunos
-    haplotipos.
-    🔴 **Excepcion deliberada: el par `DRB1*15:01` + `DRB5*01:01` NO se
-    resuelve.** Es el haplotipo DR15, el unico en el que DRB5*01:01 se expresa
-    a nivel comparable al DRB1, de modo que la regla no se sostiene justo donde
-    hay mas datos (24.711 filas). Asignarlas al DRB1 contaminaria a la vez
-    `DRB1*15:01` y `DRB5*01:01`, que ya tiene 7.315 peptidos propios.
+R3 `dominancia_drb1` — the candidate set is 1 x DRB1 + 1 x DRB3/4/5. The DRB1 is
+    assigned, because DRB1 is expressed substantially more than the secondary
+    loci DRB3/DRB4/DRB5, which are moreover present only in some haplotypes.
+    🔴 **Deliberate exception: the pair `DRB1*15:01` + `DRB5*01:01` is NOT
+    resolved.** That is the DR15 haplotype, the only one in which DRB5*01:01 is
+    expressed at a level comparable to DRB1, so the rule does not hold precisely
+    where there is most data (24,711 rows). Assigning them to the DRB1 would
+    contaminate both `DRB1*15:01` and `DRB5*01:01`, which already has 7,315
+    peptides of its own.
 
-R4 `estudio_curado` — tabla `reference/alleles/study_resolution.csv`, con la
-    fuente externa citada fila a fila (IPD-IMGT/HLA, Cellosaurus, o el titulo
-    del propio articulo). Es la unica regla que depende de curacion manual, y
-    por eso vive en un fichero versionado y no en el codigo.
+R4 `estudio_curado` — the `reference/alleles/study_resolution.csv` table, with
+    the external source cited row by row (IPD-IMGT/HLA, Cellosaurus, or the
+    article's own title). It is the only rule that depends on manual curation,
+    and that is why it lives in a versioned file and not in the code.
 
-R5 `ld_cadena_suelta` — la etiqueta nombra UNA cadena de DP o DQ. Se completa
-    la que falta con el emparejamiento observado **en nuestros propios pares
-    completos**, y solo si ese emparejamiento domina por encima del umbral.
-    ⚠️ Es desequilibrio de ligamiento a nivel de poblacion y puede fallar en un
-    donante concreto: medido, C1R tiene DPA1*02:01 con DPB1*04:01, mientras que
-    en la poblacion DPB1*04:01 va con DPA1*01:03 el 99,7 % de las veces. Por eso
-    esta regla se aplica solo cuando NO hay tipaje del donante.
+R5 `ld_cadena_suelta` — the label names ONE chain of DP or DQ. The missing one is
+    filled in from the pairing observed **in our own complete pairs**, and only
+    if that pairing dominates above the threshold.
+    ⚠️ This is population-level linkage disequilibrium and it can fail in a
+    specific donor: measured, C1R has DPA1*02:01 with DPB1*04:01, whereas in the
+    population DPB1*04:01 goes with DPA1*01:03 99.7 % of the time. That is why
+    this rule applies only when there is NO donor typing.
 
-R6 `serotipo` — un serotipo (`HLA-A2`, `HLA-DR1`, `HLA-Cw4`) nombra un grupo de
-    alelos, no una molecula. Se asigna solo si, entre los alelos de ese primer
-    campo **observados en nuestro dataset**, hay uno solo (asignacion exacta) o
-    uno domina por encima del umbral.
-    Medido: contra la tabla completa de pseudosecuencias los serotipos son
-    inservibles (HLA-A2 cubre 760 alelos con 199 pseudosecuencias distintas);
-    restringido a lo observado, 8 serotipos de clase I quedan EXACTOS y otros 9
-    pasan del 95 %.
+R6 `serotipo` — a serotype (`HLA-A2`, `HLA-DR1`, `HLA-Cw4`) names a group of
+    alleles, not a molecule. It is assigned only if, among the alleles of that
+    first field **observed in our dataset**, there is only one (exact
+    assignment) or one dominates above the threshold.
+    Measured: against the full pseudosequence table the serotypes are useless
+    (HLA-A2 covers 760 alleles with 199 distinct pseudosequences); restricted to
+    what is observed, 8 class I serotypes come out EXACT and another 9 pass 95 %.
 
-R7 — lo que ninguna regla resuelve **se borra**. Son conjuntos de >=3 candidatos
-    (estudios multidonante agrupados), heterocigotos 2 x DRB1, familias desnudas
-    sin tipaje, y los serotipos ambiguos.
+R7 — whatever no rule resolves **is deleted**. These are sets of >=3 candidates
+    (pooled multi-donor studies), 2 x DRB1 heterozygotes, bare families with no
+    typing, and the ambiguous serotypes.
 
-POR QUE BORRAR Y NO DEJARLAS CON ETIQUETA DE FAMILIA
-----------------------------------------------------
-Porque el objetivo es meter el alelo en la entrada (§0.5.3), y una fila sin
-molecula no tiene pseudosecuencia que poner. Dejarla dentro obliga a inventar un
-vector o a entrenar con la etiqueta de familia, que es exactamente el colapso
-familia->alelo que §0.6 identifico como la causa del 93,53 % de positivos que
-aparecen tambien como negativos. Y hay una razon mas, menos obvia: en el
-generador de ventanas la etiqueta es **por secuencia** (§0.20.2), de modo que un
-peptido que figure como epitopo de la familia marca como positivas todas las
-ventanas que lo contengan, en todas las proteinas. Un positivo sin alelo no es
-una fila que se pueda ignorar al entrenar: contamina la etiqueta de las ventanas.
+WHY DELETE RATHER THAN LEAVE THEM WITH A FAMILY LABEL
+-----------------------------------------------------
+Because the aim is to put the allele in the input (§0.5.3), and a row with no
+molecule has no pseudosequence to put there. Keeping it forces either inventing
+a vector or training on the family label, which is exactly the family->allele
+collapse that §0.6 identified as the cause of the 93.53 % of positives that also
+appear as negatives. And there is a further, less obvious reason: in the window
+generator the label is **by sequence** (§0.20.2), so a peptide listed as an
+epitope of the family marks as positive every window containing it, in every
+protein. A positive with no allele is not a row that can be ignored at training
+time: it contaminates the windows' label.
 
-Las filas borradas **no se pierden**: siguen en la descarga cruda y en el export
-rescatado, y el informe de este script dice cuantas y por que, de modo que la
-decision es reversible.
+The deleted rows **are not lost**: they remain in the raw download and in the
+rescued export, and this script's report says how many and why, so the decision
+is reversible.
 
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/alleles/finalize_allele_labels.py \\
         --clean data/data_raw_full_20261201_clean_rescatado \\
-        --curado reference/alleles/study_resolution.csv \\
+        --curated reference/alleles/study_resolution.csv \\
         --out data/data_raw_full_20261201_clean_final \\
-        --informe reports/audits/final_allele_assignment_20261201 \\
-        --umbral-dominante 0.95
+        --report reports/audits/final_allele_assignment_20261201 \\
+        --dominance-threshold 0.95
 """
 
 from __future__ import annotations
@@ -111,34 +115,34 @@ from pathlib import Path
 
 import pandas as pd
 
-RX_DRA_PAR = re.compile(r"^HLA-DRA\*[\d:]+/(DRB[1345]\*[\d:]+[A-Z]?)$")
-RX_DRB_SOLO = re.compile(r"^HLA-DRB[1345]\*\d+:\d+[A-Z]?$")
-RX_PAR_DPDQ = re.compile(r"^HLA-(D[QP])A1\*([\d:]+)/(D[QP])B1\*([\d:]+)$")
-RX_CADENA_DPDQ = re.compile(r"^HLA-(D[QP])([AB])1\*(\d+:\d+)$")
-RX_ALELO_CI = re.compile(r"^HLA-([ABC])\*(\d{2}):(\d{2,3})[A-Z]?$")
+RX_DRA_PAIR = re.compile(r"^HLA-DRA\*[\d:]+/(DRB[1345]\*[\d:]+[A-Z]?)$")
+RX_DRB_ALONE = re.compile(r"^HLA-DRB[1345]\*\d+:\d+[A-Z]?$")
+RX_PAIR_DPDQ = re.compile(r"^HLA-(D[QP])A1\*([\d:]+)/(D[QP])B1\*([\d:]+)$")
+RX_CHAIN_DPDQ = re.compile(r"^HLA-(D[QP])([AB])1\*(\d+:\d+)$")
+RX_ALLELE_CI = re.compile(r"^HLA-([ABC])\*(\d{2}):(\d{2,3})[A-Z]?$")
 RX_SEROT_CI = re.compile(r"^HLA-(Cw|[ABC])(\d+)$")
 RX_SEROT_CII = re.compile(r"^HLA-(D[RQP])(\d+)$")
 RX_H2 = re.compile(r"^H2-[A-Z]{1,2}[a-z0-9]+$")
-# Serotipos de clase II que son un split y por tanto NO tienen primer campo
-# unico: DR2 se reparte entre DRB1*15 y *16, DR5 entre *11 y *12, DR52/DR53 son
-# los loci DRB3 y DRB4 enteros, DQ2 abarca DQB1*02:01 y *02:02.
+# Class II serotypes that are a split and therefore have NO unique first field:
+# DR2 is shared between DRB1*15 and *16, DR5 between *11 and *12, DR52/DR53 are
+# the whole DRB3 and DRB4 loci, DQ2 covers DQB1*02:01 and *02:02.
 SEROT_CII_SPLIT = {"HLA-DR2", "HLA-DR5", "HLA-DR6", "HLA-DR52", "HLA-DR53",
                    "HLA-DQ1", "HLA-DQ2", "HLA-DQ3", "HLA-DQ4"}
-# Serotipos de clase II cuyo primer campo si es unico, con el locus al que van.
-SEROT_CII_CAMPO = {"HLA-DR1": ("DRB1", "01"), "HLA-DR3": ("DRB1", "03"),
+# Class II serotypes whose first field IS unique, with the locus they map to.
+SEROT_CII_FIELD = {"HLA-DR1": ("DRB1", "01"), "HLA-DR3": ("DRB1", "03"),
                    "HLA-DR4": ("DRB1", "04"), "HLA-DR7": ("DRB1", "07"),
                    "HLA-DR8": ("DRB1", "08"), "HLA-DR9": ("DRB1", "09"),
                    "HLA-DR10": ("DRB1", "10"), "HLA-DR11": ("DRB1", "11"),
                    "HLA-DR12": ("DRB1", "12"), "HLA-DR13": ("DRB1", "13"),
                    "HLA-DR14": ("DRB1", "14"), "HLA-DR15": ("DRB1", "15"),
                    "HLA-DR16": ("DRB1", "16"),
-                   # DR17 y DR18 son los splits de DR3, los dos DRB1*03
+                   # DR17 and DR18 are the splits of DR3, both DRB1*03
                    "HLA-DR17": ("DRB1", "03"), "HLA-DR18": ("DRB1", "03"),
                    "HLA-DQ7": ("DQB1", "03"), "HLA-DQ8": ("DQB1", "03"),
                    "HLA-DQ9": ("DQB1", "03")}
-# El par DR15: DRB5*01:01 se expresa a nivel comparable al DRB1 y la regla de
-# dominancia no se sostiene. Ver el docstring, R3.
-PAR_DR15 = "HLA-DRB1*15:01;HLA-DRB5*01:01"
+# The DR15 pair: DRB5*01:01 is expressed at a level comparable to DRB1 and the
+# dominance rule does not hold. See the docstring, R3.
+PAIR_DR15 = "HLA-DRB1*15:01;HLA-DRB5*01:01"
 
 
 def git_commit(repo: Path) -> str | None:
@@ -155,20 +159,20 @@ def git_commit(repo: Path) -> str | None:
         return None
 
 
-def normaliza_dra(a: str) -> str:
-    """R0: la alfa de DR es monomorfica, luego la beta nombra la molecula."""
-    m = RX_DRA_PAR.match(a)
+def normalize_dra(a: str) -> str:
+    """R0: DR's alpha is monomorphic, so the beta names the molecule."""
+    m = RX_DRA_PAIR.match(a)
     return "HLA-" + m.group(1) if m else a
 
 
-def nombra_molecula(a: str) -> bool:
-    """Una etiqueta que identifica una sola molecula de MHC.
+def names_a_molecule(a: str) -> bool:
+    """A label that identifies a single MHC molecule.
 
-    Para DR basta la beta (R0). Para DP y DQ hacen falta las dos cadenas,
-    porque ahi la alfa tambien es polimorfica. En raton el haplotipo (H2-Kb,
-    H2-IAb) ya es la molecula.
+    For DR the beta is enough (R0). For DP and DQ both chains are needed,
+    because there the alpha is polymorphic too. In mouse the haplotype (H2-Kb,
+    H2-IAb) is already the molecule.
     """
-    if RX_DRB_SOLO.match(a) or RX_PAR_DPDQ.match(a) or RX_ALELO_CI.match(a):
+    if RX_DRB_ALONE.match(a) or RX_PAIR_DPDQ.match(a) or RX_ALLELE_CI.match(a):
         return True
     if RX_H2.match(a):
         return True
@@ -180,79 +184,78 @@ def nombra_molecula(a: str) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean", required=True, type=Path)
-    ap.add_argument("--curado", required=True, type=Path)
+    ap.add_argument("--curated", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--informe", required=True, type=Path)
-    ap.add_argument("--umbral-dominante", type=float, default=0.95)
+    ap.add_argument("--report", required=True, type=Path)
+    ap.add_argument("--dominance-threshold", type=float, default=0.95)
     ap.add_argument("--format", choices=["parquet", "csv", "both"], default="parquet")
     args = ap.parse_args()
     repo = Path(__file__).resolve().parents[3]
-    U = args.umbral_dominante
+    U = args.dominance_threshold
 
-    ficheros = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
-    if not ficheros:
-        print(f"ERROR: no hay mhc_export_full_slim.parquet bajo {args.clean}",
+    files = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
+    if not files:
+        print(f"ERROR: no mhc_export_full_slim.parquet under {args.clean}",
               file=sys.stderr)
         return 2
 
-    # ---------- pasada 1: inventario para las reglas que dependen de los datos
-    # R5 necesita el emparejamiento alfa/beta observado; R6 necesita saber que
-    # alelos de cada primer campo existen de verdad y con cuantos peptidos.
-    print("=== pasada 1: inventario")
-    pept_por_alelo: Counter = Counter()
-    pares: dict[tuple[str, str, str], Counter] = defaultdict(Counter)
-    tablas = {}
-    for f in ficheros:
-        fam = f.parts[-2]
+    # ---------- pass 1: inventory for the rules that depend on the data
+    # R5 needs the observed alpha/beta pairing; R6 needs to know which alleles
+    # of each first field really exist and with how many peptides.
+    print("=== pass 1: inventory")
+    peptides_per_allele: Counter = Counter()
+    pairs: dict[tuple[str, str, str], Counter] = defaultdict(Counter)
+    tables = {}
+    for f in files:
         d = pd.read_parquet(f)
-        d["al0"] = d.mhc_restriction__name.astype(str).str.strip().map(normaliza_dra)
-        tablas[f] = d
+        d["al0"] = d.mhc_restriction__name.astype(str).str.strip().map(normalize_dra)
+        tables[f] = d
         for a, n in d.groupby("al0").epitope__name.nunique().items():
-            pept_por_alelo[a] += int(n)
+            peptides_per_allele[a] += int(n)
         for a in d.al0.unique():
-            m = RX_PAR_DPDQ.match(a)
+            m = RX_PAIR_DPDQ.match(a)
             if m:
-                loc, alfa, _, beta = m.groups()
+                loc, alpha, _, beta = m.groups()
                 n = int((d.al0 == a).sum())
-                pares[(loc, "B", beta)][alfa] += n
-                pares[(loc, "A", alfa)][beta] += n
+                pairs[(loc, "B", beta)][alpha] += n
+                pairs[(loc, "A", alpha)][beta] += n
 
-    # --- R5: beta suelta -> alfa (y viceversa), si domina
-    completa_cadena = {}
-    for (loc, lado, val), c in pares.items():
+    # --- R5: lone beta -> alpha (and the other way round), if it dominates
+    complete_chain = {}
+    for (loc, side, val), c in pairs.items():
         tot = sum(c.values())
-        otro, n = c.most_common(1)[0]
+        other, n = c.most_common(1)[0]
         if tot >= 30 and n / tot >= U:
-            completa_cadena[(loc, lado, val)] = (otro, n / tot, tot)
+            complete_chain[(loc, side, val)] = (other, n / tot, tot)
 
-    # --- R6: serotipo -> alelo, si es unico o domina
-    grupos_ci: dict[tuple[str, str], Counter] = defaultdict(Counter)
-    grupos_cii: dict[tuple[str, str], Counter] = defaultdict(Counter)
-    for a, n in pept_por_alelo.items():
+    # --- R6: serotype -> allele, if unique or dominant
+    groups_ci: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    groups_cii: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    for a, n in peptides_per_allele.items():
         if n <= 0:
             continue
-        m = RX_ALELO_CI.match(a)
+        m = RX_ALLELE_CI.match(a)
         if m:
-            grupos_ci[(m.group(1), m.group(2))][a] += n
-        m = RX_DRB_SOLO.match(a)
+            groups_ci[(m.group(1), m.group(2))][a] += n
+        m = RX_DRB_ALONE.match(a)
         if m:
-            loc, campo = a[4:].split("*")[0], a.split("*")[1].split(":")[0]
-            grupos_cii[(loc, campo)][a] += n
-        m = RX_PAR_DPDQ.match(a)
+            loc, field = a[4:].split("*")[0], a.split("*")[1].split(":")[0]
+            groups_cii[(loc, field)][a] += n
+        m = RX_PAIR_DPDQ.match(a)
         if m:
             loc, _, _, beta = m.groups()
-            grupos_cii[(loc + "B1", beta.split(":")[0])][a] += n
+            groups_cii[(loc + "B1", beta.split(":")[0])][a] += n
 
-    def resuelve_serotipo(a: str):
+    def resolve_serotype(a: str):
         m = RX_SEROT_CI.match(a)
         if m:
             loc = "C" if m.group(1) == "Cw" else m.group(1)
-            c = grupos_ci.get((loc, m.group(2).zfill(2)), Counter())
+            c = groups_ci.get((loc, m.group(2).zfill(2)), Counter())
         elif a in SEROT_CII_SPLIT:
             return None
-        elif a in SEROT_CII_CAMPO:
-            loc, campo = SEROT_CII_CAMPO[a]
-            c = grupos_cii.get((loc, campo.zfill(2)), Counter())
+        elif a in SEROT_CII_FIELD:
+            loc, field = SEROT_CII_FIELD[a]
+            c = groups_cii.get((loc, field.zfill(2)), Counter())
         else:
             return None
         if not c:
@@ -265,56 +268,57 @@ def main() -> int:
             return al, "dominante", n / tot
         return None
 
-    # --- R4: tabla curada
-    CUR = pd.read_csv(args.curado, dtype=str)
-    curado = {(str(r.pmid).split(".")[0], r.familia, r.etiqueta_entrada): r.alelo_salida
-              for r in CUR.itertuples()}
-    print(f"  reglas listas: R4 {len(curado)} entradas curadas, "
-          f"R5 {len(completa_cadena)} cadenas completables, "
-          f"umbral dominancia {U:.0%}")
+    # --- R4: curated table
+    CUR = pd.read_csv(args.curated, dtype=str)
+    curated = {(str(r.pmid).split(".")[0], r.familia, r.etiqueta_entrada): r.alelo_salida
+               for r in CUR.itertuples()}
+    print(f"  rules ready: R4 {len(curated)} curated entries, "
+          f"R5 {len(complete_chain)} completable chains, "
+          f"dominance threshold {U:.0%}")
 
-    # ---------- pasada 2: asignar y filtrar
-    print("\n=== pasada 2: asignacion")
-    motivos: Counter = Counter()
-    borrados: Counter = Counter()
-    detalle = []
+    # ---------- pass 2: assign and filter
+    print("\n=== pass 2: assignment")
+    reasons: Counter = Counter()
+    dropped: Counter = Counter()
+    detail = []
     args.out.mkdir(parents=True, exist_ok=True)
     tot_in = tot_out = 0
 
-    # La resolucion depende solo de (pmid, etiqueta, candidatos, origen previo),
-    # y de esas combinaciones hay unos pocos miles para 2,15 M de filas. Se
-    # resuelve una vez por combinacion y se reparte con un merge.
-    # (La primera version decidia fila a fila en un bucle de Python: ademas de
-    #  lento era CUADRATICO, porque reconstruia la Serie de etiquetas completa en
-    #  cada iteracion para comparar con la normalizada. 43 min sin acabar.)
-    def resuelve(fam: str, pmid: str, cruda: str, a: str, c: str, o: str):
-        if nombra_molecula(a):
-            if a != cruda:
+    # The resolution depends only on (pmid, label, candidates, previous origin),
+    # and there are a few thousand such combinations for 2.15 M rows. It is
+    # resolved once per combination and spread with a merge.
+    # (The first version decided row by row in a Python loop: besides being slow
+    #  it was QUADRATIC, because it rebuilt the whole label Series on every
+    #  iteration to compare against the normalised one. 43 min without
+    #  finishing.)
+    def resolve(fam: str, pmid: str, raw: str, a: str, c: str, o: str):
+        if names_a_molecule(a):
+            if a != raw:
                 return a, "normalizacion_dra"
             return a, ("tipaje_donante" if o == "tipaje_donante" else "iedb")
-        if (pmid, fam, a) in curado:
-            return curado[(pmid, fam, a)], "estudio_curado"
-        if c and c != PAR_DR15:
-            partes = c.split(";")
-            b1 = [x for x in partes if x.startswith("HLA-DRB1*")]
-            sec = [x for x in partes if re.match(r"^HLA-DRB[345]\*", x)]
-            if len(partes) == 2 and len(b1) == 1 and len(sec) == 1:
+        if (pmid, fam, a) in curated:
+            return curated[(pmid, fam, a)], "estudio_curado"
+        if c and c != PAIR_DR15:
+            parts = c.split(";")
+            b1 = [x for x in parts if x.startswith("HLA-DRB1*")]
+            sec = [x for x in parts if re.match(r"^HLA-DRB[345]\*", x)]
+            if len(parts) == 2 and len(b1) == 1 and len(sec) == 1:
                 return b1[0], "dominancia_drb1"
-        m = RX_CADENA_DPDQ.match(a)
+        m = RX_CHAIN_DPDQ.match(a)
         if m and not c:
-            r = completa_cadena.get((m.group(1), m.group(2), m.group(3)))
+            r = complete_chain.get((m.group(1), m.group(2), m.group(3)))
             if r:
-                loc, lado, val = m.group(1), m.group(2), m.group(3)
-                nom = (f"HLA-{loc}A1*{r[0]}/{loc}B1*{val}" if lado == "B"
-                       else f"HLA-{loc}A1*{val}/{loc}B1*{r[0]}")
-                return nom, "ld_cadena_suelta"
-        r = resuelve_serotipo(a)
+                loc, side, val = m.group(1), m.group(2), m.group(3)
+                name = (f"HLA-{loc}A1*{r[0]}/{loc}B1*{val}" if side == "B"
+                        else f"HLA-{loc}A1*{val}/{loc}B1*{r[0]}")
+                return name, "ld_cadena_suelta"
+        r = resolve_serotype(a)
         if r:
             return r[0], f"serotipo_{r[1]}"
         return None, "sin_asignar"
 
-    for f, d in tablas.items():
-        esp, cl, fam = f.parts[-4], f.parts[-3], f.parts[-2]
+    for f, d in tables.items():
+        species, cls, fam = f.parts[-4], f.parts[-3], f.parts[-2]
         K = pd.DataFrame({
             "pmid": d.reference__pmid.astype(str).str.split(".").str[0],
             "cruda": d.mhc_restriction__name.astype(str).str.strip(),
@@ -324,22 +328,22 @@ def main() -> int:
             "orig": (d.alelo_origen.astype(str) if "alelo_origen" in d.columns
                      else pd.Series("iedb", index=d.index)),
         })
-        U_ = K.drop_duplicates().reset_index(drop=True)
-        res = [resuelve(fam, r.pmid, r.cruda, r.al0, r.cand, r.orig)
-               for r in U_.itertuples()]
-        U_["alelo_final"] = [x[0] for x in res]
-        U_["alelo_origen_final"] = [x[1] for x in res]
-        print(f"  {fam:<8} combinaciones unicas: {len(U_):,} para {len(d):,} filas")
-        M = K.merge(U_, on=["pmid", "cruda", "al0", "cand", "orig"], how="left")
-        assert len(M) == len(d), "el merge de resolucion ha cambiado el numero de filas"
+        uniq = K.drop_duplicates().reset_index(drop=True)
+        res = [resolve(fam, r.pmid, r.cruda, r.al0, r.cand, r.orig)
+               for r in uniq.itertuples()]
+        uniq["alelo_final"] = [x[0] for x in res]
+        uniq["alelo_origen_final"] = [x[1] for x in res]
+        print(f"  {fam:<8} unique combinations: {len(uniq):,} for {len(d):,} rows")
+        M = K.merge(uniq, on=["pmid", "cruda", "al0", "cand", "orig"], how="left")
+        assert len(M) == len(d), "the resolution merge changed the row count"
         d = d.assign(alelo_final=M.alelo_final.values,
                      alelo_origen_final=M.alelo_origen_final.values)
         ok = d.alelo_final.notna()
         for o, n in Counter(d.alelo_origen_final[ok]).items():
-            motivos[o] += n
+            reasons[o] += n
         for a, n in Counter(d.al0[~ok]).items():
-            borrados[f"{fam}:{a}"] += n
-            detalle.append({"familia": fam, "etiqueta": a, "filas": int(n)})
+            dropped[f"{fam}:{a}"] += n
+            detail.append({"familia": fam, "etiqueta": a, "filas": int(n)})
 
         S = d[ok].copy()
         S["mhc_restriction__name"] = S.alelo_final
@@ -347,50 +351,51 @@ def main() -> int:
             columns={"alelo_origen_final": "alelo_origen"})
         if "alelo_origen" in S.columns and S.columns.tolist().count("alelo_origen") > 1:
             S = S.loc[:, ~S.columns.duplicated(keep="last")]
-        od = args.out / esp / cl / fam
+        od = args.out / species / cls / fam
         od.mkdir(parents=True, exist_ok=True)
         if args.format in ("parquet", "both"):
             S.to_parquet(od / "mhc_export_full_slim.parquet", index=False)
         if args.format in ("csv", "both"):
             S.to_csv(od / "mhc_export_full_slim.csv", index=False)
-        # tcell se copia tal cual: no entra en las ventanas (hallazgo Q)
+        # tcell is copied as it is: it does not enter the windows (finding Q)
         tc = f.parent / "tcell_export_full_slim.parquet"
         if tc.exists():
             pd.read_parquet(tc).to_parquet(od / tc.name, index=False)
         tot_in += len(d); tot_out += len(S)
         print(f"  {fam:<8} {len(d):>8,} -> {len(S):>8,}  "
-              f"({(len(d)-len(S))/max(len(d),1)*100:5.2f} % fuera)  "
-              f"alelos {S.mhc_restriction__name.nunique()}")
+              f"({(len(d)-len(S))/max(len(d),1)*100:5.2f} % out)  "
+              f"alleles {S.mhc_restriction__name.nunique()}")
 
-    # ---------- informe
+    # ---------- report
     print(f"\n{'':-<70}")
-    print(f"filas de entrada : {tot_in:,}")
-    print(f"filas conservadas: {tot_out:,}  ({tot_out/tot_in*100:.2f} %)")
-    print(f"filas borradas   : {tot_in-tot_out:,}  ({(tot_in-tot_out)/tot_in*100:.2f} %)")
-    print("\n=== asignaciones por regla")
-    for o, n in motivos.most_common():
+    print(f"input rows    : {tot_in:,}")
+    print(f"rows kept     : {tot_out:,}  ({tot_out/tot_in*100:.2f} %)")
+    print(f"rows deleted  : {tot_in-tot_out:,}  "
+          f"({(tot_in-tot_out)/tot_in*100:.2f} %)")
+    print("\n=== assignments per rule")
+    for o, n in reasons.most_common():
         print(f"  {o:<22s} {n:>9,}")
-    print("\n=== borradas, las 20 mayores")
-    for k, n in borrados.most_common(20):
+    print("\n=== deleted, the 20 largest")
+    for k, n in dropped.most_common(20):
         print(f"  {k:<34s} {n:>8,}")
 
-    args.informe.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(detalle).sort_values("filas", ascending=False).to_csv(
-        args.informe / "dropped_by_label.csv", index=False)
+    args.report.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(detail).sort_values("filas", ascending=False).to_csv(
+        args.report / "dropped_by_label.csv", index=False)
     pd.DataFrame([{"locus": k[0], "lado": k[1], "cadena": k[2],
                    "completa_con": v[0], "dominancia": round(v[1], 4), "n": v[2]}
-                  for k, v in sorted(completa_cadena.items())]).to_csv(
-        args.informe / "chain_ld.csv", index=False)
+                  for k, v in sorted(complete_chain.items())]).to_csv(
+        args.report / "chain_ld.csv", index=False)
     man = {
         "generado_por": "data_pipeline/scripts/alleles/finalize_allele_labels.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": git_commit(repo),
-        "entrada": str(args.clean), "curado": str(args.curado),
+        "entrada": str(args.clean), "curado": str(args.curated),
         "umbral_dominante": U,
         "filas_entrada": tot_in, "filas_conservadas": tot_out,
         "filas_borradas": tot_in - tot_out,
-        "asignaciones_por_regla": dict(motivos),
-        "dropped_by_label": {k: int(v) for k, v in borrados.most_common()},
+        "asignaciones_por_regla": dict(reasons),
+        "dropped_by_label": {k: int(v) for k, v in dropped.most_common()},
         "reglas": ["R0 normalizacion_dra (exacta)", "R1 iedb", "R2 tipaje_donante",
                    "R3 dominancia_drb1 (excluye el par DR15)", "R4 estudio_curado",
                    "R5 ld_cadena_suelta", "R6 serotipo (exacto o dominante)",
@@ -398,9 +403,9 @@ def main() -> int:
     }
     (args.out / "manifest_asignacion.json").write_text(
         json.dumps(man, indent=2, ensure_ascii=False))
-    (args.informe / "manifest.json").write_text(
+    (args.report / "manifest.json").write_text(
         json.dumps(man, indent=2, ensure_ascii=False))
-    print(f"\nSalida: {args.out}\nInforme: {args.informe}\nDONE")
+    print(f"\nOutput: {args.out}\nReport: {args.report}\nDONE")
     return 0
 
 

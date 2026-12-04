@@ -1,53 +1,58 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-apply_allele_rescue.py — Aplica al export limpio el alelo resuelto por tipaje.
+apply_allele_rescue.py — Applies the typing-resolved allele to the clean export.
 
-QUE HACE
---------
-Toma la tabla de `rescue_allele_from_typing.py` y escribe una copia del export
-limpio en la que las filas rescatadas llevan **su alelo** en lugar de la etiqueta
-que no nombraba una molecula. Deja constancia fila a fila:
+Note on naming: the added column names and the manifest keys stay in Spanish,
+because they name data written to disk and read by the stages downstream.
 
-  `mhc_restriction__name`  pasa a ser el alelo resuelto (p. ej. `HLA-A*29:02`)
-  `etiqueta_iedb`          la etiqueta original de IEDB (`HLA-A29`)
-  `alelo_origen`           `iedb` o `tipaje_donante`
-  `alelo_candidatos`        los candidatos cuando quedaron >= 2 (no se resuelve)
+WHAT IT DOES
+------------
+Takes the table from `rescue_allele_from_typing.py` and writes a copy of the
+clean export in which the rescued rows carry **their allele** instead of the
+label that did not name a molecule. It records this row by row:
 
-**No se modifica nada in situ**: la salida es un arbol nuevo, de modo que el
-export del 26 nov sigue siendo exactamente el que respaldan las cifras ya
-publicadas en el documento.
+  `mhc_restriction__name`  becomes the resolved allele (e.g. `HLA-A*29:02`)
+  `etiqueta_iedb`          IEDB's original label (`HLA-A29`)
+  `alelo_origen`           `iedb` or `tipaje_donante`
+  `alelo_candidatos`       the candidates when >= 2 remained (not resolved)
 
-POR QUE ESTO NO OBLIGA A REPARTIR LA PARTICION OTRA VEZ
--------------------------------------------------------
-Porque **el rescate no cambia que ventanas existen ni sus etiquetas.** Una fila
-`HLA-A29` ya contaba como epitopo de la familia HLA-A: lo unico que cambia es el
-nombre del alelo en la anotacion. Las claves `(familia, accession, fragmento)` y
-la columna `label` son identicas antes y despues, y por tanto la particion del
-27 nov sigue siendo valida.
+**Nothing is modified in place**: the output is a new tree, so the 26 Nov export
+remains exactly the one that backs the figures already published in the
+document.
 
-Eso importa mucho mas que ahorrar tiempo: **recalcular el reparto pondria en
-riesgo el aumento BLOSUM62 ya generado y los 11 TB de embeddings en curso**, que
-se construyeron sobre TRAIN de esa particion. Un reparto nuevo podria mandar a
-VALIDATION o TEST la variante de un fragmento cuyo original quedo en TRAIN, que
-es fuga directa (§0.21.2).
+WHY THIS DOES NOT FORCE THE PARTITION TO BE REDONE
+--------------------------------------------------
+Because **the rescue does not change which windows exist, nor their labels.** A
+`HLA-A29` row already counted as an epitope of the HLA-A family: the only thing
+that changes is the allele's name in the annotation. The
+`(familia, accession, fragmento)` keys and the `label` column are identical
+before and after, so the 27 Nov partition is still valid.
 
-El script **comprueba** esa invariancia en lugar de confiar en ella: ver
-`--verificar-ventanas`.
+That matters far more than saving time: **recomputing the split would put at
+risk the BLOSUM62 augmentation already generated and the 11 TB of embeddings in
+flight**, which were built over that partition's TRAIN. A new split could send
+to VALIDATION or TEST the variant of a fragment whose original stayed in TRAIN,
+which is direct leakage (§0.21.2).
 
-LAS AMBIGUAS NO SE RESUELVEN
-----------------------------
-Las filas con dos o mas candidatos conservan su etiqueta original y se quedan
-con `alelo_candidatos` relleno. Asi un brazo posterior puede usarlas con
-etiqueta de conjunto —el peptido se une a *alguno* de los candidatos— sin que
-nadie haya tenido que elegir uno por frecuencia.
+The script **checks** that invariance rather than trusting it: it aborts unless
+every rescue in the table was applied and the row count is conserved, and it
+prints the before/after census of every allele label, so a label gaining or
+losing rows cannot pass unnoticed.
 
-USO
----
+THE AMBIGUOUS ONES ARE NOT RESOLVED
+-----------------------------------
+Rows with two or more candidates keep their original label and get
+`alelo_candidatos` filled in. That way a later arm can use them with a set
+label — the peptide binds *one of* the candidates — without anyone having had to
+pick one by frequency.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/alleles/apply_allele_rescue.py \\
         --clean data/data_raw_full_20261126_clean \\
-        --rescate reference/alleles/allele_rescue_20261201/allele_rescue.parquet \\
+        --rescue reference/alleles/allele_rescue_20261201/allele_rescue.parquet \\
         --out data/data_raw_full_20261201_clean_rescatado
 """
 
@@ -90,130 +95,132 @@ def _sha256(p: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean", required=True, type=Path)
-    ap.add_argument("--rescate", required=True, type=Path)
+    ap.add_argument("--rescue", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--format", choices=("parquet", "csv", "both"), default="parquet")
-    ap.add_argument("--excluir-evidencia-inferida", action="store_true",
-                    help=("descarta los rescates cuyo codigo de evidencia incluye "
-                          "`Statistically inferred by motif`, que procede en parte "
-                          "de un predictor (circularidad, §0.6). Son 232 filas."))
+    ap.add_argument("--exclude-inferred-evidence", action="store_true",
+                    help=("drop the rescues whose evidence code includes "
+                          "`Statistically inferred by motif`, which comes in part "
+                          "from a predictor (circularity, §0.6). 232 rows."))
     args = ap.parse_args()
     repo = Path(__file__).resolve().parents[3]
 
-    R = pd.read_parquet(args.rescate)
+    R = pd.read_parquet(args.rescue)
     R["assay_id"] = R.assay_id.astype(str)
     res = R[R.alelo_rescatado.notna()].copy()
-    if args.excluir_evidencia_inferida:
-        malo = res.evidencia.fillna("").str.contains("Statistically inferred")
-        print(f"excluidos por evidencia inferida por motivo: {int(malo.sum()):,}")
-        res = res[~malo]
-    MAPA = dict(zip(res.assay_id, res.alelo_rescatado))
+    if args.exclude_inferred_evidence:
+        bad = res.evidencia.fillna("").str.contains("Statistically inferred")
+        print(f"excluded for motif-inferred evidence: {int(bad.sum()):,}")
+        res = res[~bad]
+    RESCUED = dict(zip(res.assay_id, res.alelo_rescatado))
     amb = R[R.n_candidatos >= 2]
-    CAND = dict(zip(amb.assay_id.astype(str), amb.candidatos))
-    print(f"rescates a aplicar: {len(MAPA):,} | ambiguas anotadas: {len(CAND):,}")
+    CANDIDATES = dict(zip(amb.assay_id.astype(str), amb.candidatos))
+    print(f"rescues to apply: {len(RESCUED):,} | ambiguous annotated: "
+          f"{len(CANDIDATES):,}")
 
-    ficheros = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
-    if not ficheros:
-        print(f"ERROR: nada bajo {args.clean}", file=sys.stderr)
+    files = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
+    if not files:
+        print(f"ERROR: nothing under {args.clean}", file=sys.stderr)
         return 2
 
     cnt = {"filas": 0, "rescatadas": 0, "ambiguas_anotadas": 0}
-    por_familia: dict[str, dict] = {}
-    censo_antes: dict[str, int] = {}
-    censo_despues: dict[str, int] = {}
-    escritos = []
-    for f in ficheros:
+    per_family: dict[str, dict] = {}
+    census_before: dict[str, int] = {}
+    census_after: dict[str, int] = {}
+    written = []
+    for f in files:
         rel = f.relative_to(args.clean)
         dst = args.out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        familia = rel.parts[-2]
+        family = rel.parts[-2]
         d = pd.read_parquet(f)
         d["assay_id"] = d.assay_id.astype(str)
         cnt["filas"] += len(d)
         for k, v in d.mhc_restriction__name.value_counts().items():
-            censo_antes[k] = censo_antes.get(k, 0) + int(v)
+            census_before[k] = census_before.get(k, 0) + int(v)
 
-        nuevo = d.assay_id.map(MAPA)
+        new = d.assay_id.map(RESCUED)
         d["etiqueta_iedb"] = d.mhc_restriction__name
-        d["alelo_origen"] = nuevo.notna().map({True: "tipaje_donante", False: "iedb"})
-        d["mhc_restriction__name"] = nuevo.fillna(d.mhc_restriction__name)
-        d["alelo_candidatos"] = d.assay_id.map(CAND)
-        n = int(nuevo.notna().sum())
+        d["alelo_origen"] = new.notna().map({True: "tipaje_donante", False: "iedb"})
+        d["mhc_restriction__name"] = new.fillna(d.mhc_restriction__name)
+        d["alelo_candidatos"] = d.assay_id.map(CANDIDATES)
+        n = int(new.notna().sum())
         na = int(d.alelo_candidatos.notna().sum())
         cnt["rescatadas"] += n
         cnt["ambiguas_anotadas"] += na
-        por_familia[familia] = {"filas": len(d), "rescatadas": n,
-                                "ambiguas_anotadas": na}
+        per_family[family] = {"filas": len(d), "rescatadas": n,
+                              "ambiguas_anotadas": na}
         for k, v in d.mhc_restriction__name.value_counts().items():
-            censo_despues[k] = censo_despues.get(k, 0) + int(v)
+            census_after[k] = census_after.get(k, 0) + int(v)
 
         if args.format in ("parquet", "both"):
-            d.to_parquet(dst, index=False); escritos.append(dst)
+            d.to_parquet(dst, index=False); written.append(dst)
         if args.format in ("csv", "both"):
-            c = dst.with_suffix(".csv"); d.to_csv(c, index=False); escritos.append(c)
-        print(f"  {rel}: {len(d):>9,d} filas, {n:>7,d} rescatadas, "
-              f"{na:>7,d} ambiguas anotadas")
+            c = dst.with_suffix(".csv"); d.to_csv(c, index=False); written.append(c)
+        print(f"  {rel}: {len(d):>9,d} rows, {n:>7,d} rescued, "
+              f"{na:>7,d} ambiguous annotated")
 
-    # Los tcell_export se copian tal cual: el rescate se midio sobre mhc_export.
+    # The tcell_export files are copied as they are: the rescue was measured over
+    # mhc_export.
     for f in sorted(args.clean.rglob("tcell_export_full_slim.parquet")):
         dst = args.out / f.relative_to(args.clean)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
 
-    # --- verificacion ---
-    if cnt["rescatadas"] != len(MAPA):
-        print(f"\nERROR: aplicadas {cnt['rescatadas']:,} de {len(MAPA):,} rescates; "
-              f"hay assay_id del rescate que no estan en el export",
+    # --- verification ---
+    if cnt["rescatadas"] != len(RESCUED):
+        print(f"\nERROR: applied {cnt['rescatadas']:,} of {len(RESCUED):,} rescues; "
+              f"there are assay_id in the rescue table that are not in the export",
               file=sys.stderr)
         return 3
-    if sum(censo_antes.values()) != sum(censo_despues.values()):
-        print("\nERROR: el numero de filas no se conserva", file=sys.stderr)
+    if sum(census_before.values()) != sum(census_after.values()):
+        print("\nERROR: the row count is not conserved", file=sys.stderr)
         return 3
 
-    sube = {k: censo_despues[k] - censo_antes.get(k, 0) for k in censo_despues
-            if censo_despues[k] > censo_antes.get(k, 0)}
-    baja = {k: censo_antes[k] - censo_despues.get(k, 0) for k in censo_antes
-            if censo_antes[k] > censo_despues.get(k, 0)}
-    print(f"\nfilas {cnt['filas']:,} | rescatadas {cnt['rescatadas']:,} | "
-          f"ambiguas anotadas {cnt['ambiguas_anotadas']:,}")
-    print(f"\netiquetas que GANAN filas ({len(sube)}):")
-    for k, v in sorted(sube.items(), key=lambda x: -x[1])[:12]:
-        print(f"  {k:<24s} +{v:,}   (tenia {censo_antes.get(k,0):,})")
-    print(f"\netiquetas que PIERDEN filas ({len(baja)}):")
-    for k, v in sorted(baja.items(), key=lambda x: -x[1])[:12]:
-        print(f"  {k:<24s} -{v:,}   (tenia {censo_antes[k]:,}"
-              f", quedan {censo_despues.get(k,0):,})")
-    desap = [k for k in baja if censo_despues.get(k, 0) == 0]
-    print(f"\netiquetas que DESAPARECEN por completo: {len(desap)} -> "
-          f"{', '.join(sorted(desap)[:12])}")
+    gained = {k: census_after[k] - census_before.get(k, 0) for k in census_after
+              if census_after[k] > census_before.get(k, 0)}
+    lost = {k: census_before[k] - census_after.get(k, 0) for k in census_before
+            if census_before[k] > census_after.get(k, 0)}
+    print(f"\nrows {cnt['filas']:,} | rescued {cnt['rescatadas']:,} | "
+          f"ambiguous annotated {cnt['ambiguas_anotadas']:,}")
+    print(f"\nlabels that GAIN rows ({len(gained)}):")
+    for k, v in sorted(gained.items(), key=lambda x: -x[1])[:12]:
+        print(f"  {k:<24s} +{v:,}   (had {census_before.get(k,0):,})")
+    print(f"\nlabels that LOSE rows ({len(lost)}):")
+    for k, v in sorted(lost.items(), key=lambda x: -x[1])[:12]:
+        print(f"  {k:<24s} -{v:,}   (had {census_before[k]:,}"
+              f", {census_after.get(k,0):,} left)")
+    gone = [k for k in lost if census_after.get(k, 0) == 0]
+    print(f"\nlabels that DISAPPEAR entirely: {len(gone)} -> "
+          f"{', '.join(sorted(gone)[:12])}")
 
     man = {
         "generado_por": "data_pipeline/scripts/alleles/apply_allele_rescue.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "clean_origen": str(args.clean),
-        "rescate": str(args.rescate),
-        "excluir_evidencia_inferida": bool(args.excluir_evidencia_inferida),
+        "rescate": str(args.rescue),
+        "excluir_evidencia_inferida": bool(args.exclude_inferred_evidence),
         "columnas_anadidas": {
             "etiqueta_iedb": "la etiqueta original de IEDB",
             "alelo_origen": "iedb | tipaje_donante",
             "alelo_candidatos": "candidatos cuando quedaron >= 2; la fila NO se resuelve",
         },
         "conteos": cnt,
-        "por_familia": por_familia,
-        "etiquetas_que_ganan": sube,
-        "etiquetas_que_pierden": baja,
-        "etiquetas_que_desaparecen": sorted(desap),
+        "por_familia": per_family,
+        "etiquetas_que_ganan": gained,
+        "etiquetas_que_pierden": lost,
+        "etiquetas_que_desaparecen": sorted(gone),
         "invariancia": ("el rescate no altera que ventanas existen ni su label: solo "
                         "el nombre del alelo. La particion del 27 nov sigue siendo "
                         "valida y NO debe recalcularse, para no invalidar el aumento "
                         "BLOSUM62 ni los embeddings"),
         "verificacion": "se aplicaron todos los rescates y el numero de filas se conserva",
-        "sha256": {str(p.relative_to(args.out)): _sha256(p) for p in escritos},
+        "sha256": {str(p.relative_to(args.out)): _sha256(p) for p in written},
     }
     (args.out / "manifest_rescate.json").write_text(
         json.dumps(man, indent=2, ensure_ascii=False))
-    print(f"\nSalida: {args.out}\nManifiesto: {args.out/'manifest_rescate.json'}\nDONE")
+    print(f"\nOutput: {args.out}\nManifest: {args.out/'manifest_rescate.json'}\nDONE")
     return 0
 
 
