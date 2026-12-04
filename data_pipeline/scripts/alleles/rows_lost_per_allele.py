@@ -67,8 +67,8 @@ _GEN = (Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("_epiclass", _GEN)
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
-CANONICOS = _mod.CANONICOS
-accession_de_iri = _mod.accession_de_iri
+CANONICAL_AA = _mod.CANONICAL_AA
+accession_from_iri = _mod.accession_from_iri
 
 
 def _git_commit(repo: Path) -> str | None:
@@ -104,7 +104,7 @@ def main() -> int:
         d = pd.read_parquet(f)
         d["alelo"] = d.mhc_restriction__name.astype(str).str.strip()
         pep = d.epitope__name.astype(str).str.strip().str.upper()
-        acc = d.epitope__molecule_parent_iri.map(accession_de_iri)
+        acc = d.epitope__molecule_parent_iri.map(accession_from_iri)
         start = pd.to_numeric(d.epitope__starting_position, errors="coerce")
         end = pd.to_numeric(d.epitope__ending_position, errors="coerce")
 
@@ -113,7 +113,7 @@ def main() -> int:
         no_acc = acc == ""
         no_pep = ~pep.str.len().gt(0)
         no_coord = start.isna() | end.isna()
-        non_canonical = ~pep.map(lambda p: bool(p) and set(p) <= CANONICOS)
+        non_canonical = ~pep.map(lambda p: bool(p) and set(p) <= CANONICAL_AA)
         modified = (d.epitope__modifications.notna()
                     if not args.keep_modified
                     and "epitope__modifications" in d.columns

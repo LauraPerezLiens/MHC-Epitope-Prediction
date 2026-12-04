@@ -64,11 +64,11 @@ from pathlib import Path
 
 import pandas as pd
 
-CANONICOS = set("ACDEFGHIKLMNPQRSTVWY")
+CANONICAL_AA = set("ACDEFGHIKLMNPQRSTVWY")
 OWN_SPECIES = {"human": "Homo sapiens", "mouse": "Mus musculus"}
 
 
-def accession_de_iri(iri: object) -> str:
+def accession_from_iri(iri: object) -> str:
     if not isinstance(iri, str) or not iri.strip():
         return ""
     return iri.rsplit("/", 1)[-1]
@@ -137,7 +137,7 @@ def validate_file(pq: Path, species: str, seqs: dict[str, str]) -> dict:
 
     # 6 and 7. The peptide is in the protein at the declared coordinates.
     pep = d["epitope__name"].astype(str).str.strip().str.upper()
-    acc = d["epitope__molecule_parent_iri"].map(accession_de_iri)
+    acc = d["epitope__molecule_parent_iri"].map(accession_from_iri)
     no_acc = int((acc == "").sum())
     if no_acc:
         r["sin_accession"] = no_acc
@@ -146,7 +146,7 @@ def validate_file(pq: Path, species: str, seqs: dict[str, str]) -> dict:
     examples: list[dict] = []
     for i in d.index:
         a, p = acc.at[i], pep.at[i]
-        if not p or set(p) - CANONICOS:
+        if not p or set(p) - CANONICAL_AA:
             non_canonical += 1
             continue
         if not a:
