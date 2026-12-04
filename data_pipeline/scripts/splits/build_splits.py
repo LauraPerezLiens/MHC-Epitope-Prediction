@@ -1,49 +1,56 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-build_splits.py — Particion TRAIN / VALIDATION / TEST sin fuga.
+build_splits.py — TRAIN / VALIDATION / TEST partition with no leakage.
 
-POR QUE NO BASTA PARTIR POR PROTEINA
-------------------------------------
-Partir por `accession` evita que una proteina aparezca en dos particiones, pero
-**no** evita que una misma SECUENCIA de fragmento lo haga: hay 18.219
-fragmentos que salen de varias proteinas distintas. Si una de esas proteinas
-cae en TRAIN y otra en TEST, el modelo ve en TEST un vector que ya memorizo.
+Note on naming: the output columns (`familia`, `accession`, `fragmento`,
+`grupo`, `split`), the manifest keys and the `--unit componente` value stay in
+Spanish, because they name data written to disk and recorded in the manifests
+already produced.
 
-La unidad de independencia correcta es por tanto la **componente conexa** del
-grafo bipartito proteina–fragmento: dos proteinas quedan unidas si comparten
-alguna secuencia de fragmento, y la componente entera va a una sola particion.
-Eso garantiza las dos cosas a la vez:
+WHY PARTITIONING BY PROTEIN IS NOT ENOUGH
+-----------------------------------------
+Partitioning by `accession` stops a protein from appearing in two partitions,
+but it does **not** stop the same fragment SEQUENCE from doing so: there are
+18,219 fragments that come out of several different proteins. If one of those
+proteins falls in TRAIN and another in TEST, the model sees in TEST a vector it
+has already memorised.
 
-  * ninguna proteina aparece en dos particiones;
-  * **ninguna secuencia de fragmento aparece en dos particiones**.
+The correct unit of independence is therefore the **connected component** of the
+protein–fragment bipartite graph: two proteins are joined if they share any
+fragment sequence, and the whole component goes to a single partition. That
+guarantees both things at once:
 
-Es la politica que §0.2 llama "particion por componentes de proteina", y la que
-sustituye a la particion por fila de §10.1, responsable del 0,7955 contaminado.
+  * no protein appears in two partitions;
+  * **no fragment sequence appears in two partitions**.
 
-LO QUE ADEMAS SE MIDE, Y NO SE CORRIGE
---------------------------------------
-La fuga por publicacion (hallazgo O) **no** la cubre esta particion. Un solo
-estudio de inmunopeptidomica aporta decenas de miles de fragmentos con el mismo
-tipo celular, el mismo anticuerpo y el mismo sesgo de preparacion:
-`HLA-B*15:02` tiene 20.643 positivos de 9 publicaciones. El script mide cuantos
-`pmid` quedan repartidos entre particiones y lo deja en el manifiesto, para que
-el solapamiento sea un numero declarado y no una sorpresa.
+It is the policy §0.2 calls "partition by protein components", and the one that
+replaces the per-row partition of §10.1, responsible for the contaminated
+0.7955.
 
-Con `--unit pmid` la particion se hace por publicacion en lugar de por
-componente, lo que da el control complementario: si la metrica cae mucho al
-pasar de una a otra, la fuga tecnica era el problema.
+WHAT IS ALSO MEASURED, AND NOT CORRECTED
+----------------------------------------
+Leakage by publication (finding O) is **not** covered by this partition. A
+single immunopeptidomics study contributes tens of thousands of fragments with
+the same cell type, the same antibody and the same preparation bias:
+`HLA-B*15:02` has 20,643 positives from 9 publications. The script measures how
+many `pmid` end up spread between partitions and leaves it in the manifest, so
+the overlap is a declared number and not a surprise.
 
-ESTRATIFICACION
----------------
-Las componentes se reparten con un voraz que asigna cada componente a la
-particion mas por debajo de su objetivo, de mayor a menor tamano. No se
-estratifica por familia a proposito: una componente puede abarcar varias
-familias, de modo que forzar la estratificacion romperia la independencia. El
-reparto por familia resultante se mide y se reporta.
+With `--unit pmid` the partition is done by publication instead of by component,
+which gives the complementary control: if the metric falls a lot going from one
+to the other, the technical leakage was the problem.
 
-USO
----
+STRATIFICATION
+--------------
+The components are distributed with a greedy that assigns each component to the
+partition furthest below its target, largest first. There is deliberately no
+stratification by family: a component can span several families, so forcing
+stratification would break the independence. The resulting per-family split is
+measured and reported.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/splits/build_splits.py \\
         --fragments data/fragments_w21_ss --out data/splits_w21 --seed 42
@@ -71,9 +78,9 @@ def _git_commit(repo: Path) -> str | None:
         h = r.stdout.strip()
         if not h:
             return None
-        # §19 pide el commit Y el estado del repositorio: devolver el hash a
-        # secas con el arbol modificado senala un codigo que no es el que se
-        # ejecuto, y quien reproduzca desde ese commit no vera los cambios.
+        # §19 asks for the commit AND the repository's state: returning the
+        # bare hash with a modified tree points at code that is not the one that
+        # ran, and whoever reproduces from that commit will not see the changes.
         s = subprocess.run(["git", "-C", str(repo), "status", "--porcelain",
                             "--untracked-files=no"],
                            capture_output=True, text=True, timeout=10)
@@ -99,7 +106,7 @@ class UnionFind:
         r = x
         while self.p[r] != r:
             r = self.p[r]
-        while self.p[x] != r:          # compresion de camino
+        while self.p[x] != r:          # path compression
             self.p[x], x = r, self.p[x]
         return r
 
@@ -109,12 +116,12 @@ class UnionFind:
             self.p[rb] = ra
 
 
-def componentes(df: pd.DataFrame) -> pd.Series:
-    """Componente conexa de cada fila del grafo proteina–fragmento.
+def components(df: pd.DataFrame) -> pd.Series:
+    """Connected component of each row of the protein–fragment graph.
 
-    Se une cada proteina con las demas que comparten alguna secuencia de
-    fragmento. El nodo de union es la propia secuencia, de modo que dos
-    proteinas que comparten un fragmento quedan en la misma componente.
+    Each protein is joined with the others that share some fragment sequence.
+    The joining node is the sequence itself, so two proteins that share a
+    fragment end up in the same component.
     """
     uf = UnionFind()
     for acc, frag in zip(df.accession.values, df.fragmento.values):
@@ -123,58 +130,59 @@ def componentes(df: pd.DataFrame) -> pd.Series:
                      index=df.index)
 
 
-def reparte(mat: pd.DataFrame, objetivos: dict[str, float],
-            rng: np.random.Generator) -> dict[str, str]:
-    """Voraz consciente de familia: minimiza el desvio relativo en TODAS ellas.
+def distribute(mat: pd.DataFrame, targets: dict[str, float],
+               rng: np.random.Generator) -> dict[str, str]:
+    """A family-aware greedy: it minimises the relative deviation in ALL of them.
 
-    `mat` tiene una fila por componente y una columna por familia, con el numero
-    de filas que la componente aporta a cada una. Se recorren las componentes de
-    mayor a menor y cada una va a la particion donde su incorporacion deja el
-    desvio relativo agregado mas bajo.
+    `mat` has one row per component and one column per family, with the number
+    of rows the component contributes to each. The components are walked largest
+    first and each goes to the partition where its incorporation leaves the
+    lowest aggregate relative deviation.
 
-    Un voraz que solo mire el total global desequilibra las familias pequenas:
-    con reparto 80/10/10, HLA-DQ salia al 47,08 % de prevalencia en VALIDATION
-    frente al 27,68 % de TRAIN, porque una sola componente grande de esa familia
-    caia entera en VALIDATION. Mirando el desvio por familia eso no ocurre.
+    A greedy that only looks at the global total unbalances the small families:
+    with an 80/10/10 split, HLA-DQ came out at 47.08 % prevalence in VALIDATION
+    against TRAIN's 27.68 %, because a single large component of that family fell
+    whole into VALIDATION. Looking at the per-family deviation, that does not
+    happen.
     """
     fams = list(mat.columns)
-    tot = mat.sum(axis=0)                      # filas por familia
-    cupo = {k: {f: objetivos[k] * tot[f] for f in fams} for k in objetivos}
-    actual = {k: {f: 0.0 for f in fams} for k in objetivos}
+    tot = mat.sum(axis=0)                      # rows per family
+    quota = {k: {f: targets[k] * tot[f] for f in fams} for k in targets}
+    current = {k: {f: 0.0 for f in fams} for k in targets}
 
-    orden = mat.assign(_n=mat.sum(axis=1), _r=rng.random(len(mat)))
-    orden = orden.sort_values(["_n", "_r"], ascending=[False, True])
+    order = mat.assign(_n=mat.sum(axis=1), _r=rng.random(len(mat)))
+    order = order.sort_values(["_n", "_r"], ascending=[False, True])
 
-    def coste(k: str, fila) -> float:
-        """Grado de LLENADO relativo tras asignar, ponderado por aportacion.
+    def cost(k: str, row) -> float:
+        """Relative degree of FILLING after assigning, weighted by contribution.
 
-        Se elige la particion relativamente mas vacia en las familias que esta
-        componente alimenta. Usar el llenado y no la distancia absoluta al
-        objetivo es lo que mantiene el 80/10/10: la distancia absoluta premia al
-        cubo pequeno, porque al principio esta mucho mas lejos de su objetivo en
-        terminos relativos, y manda todo a VALIDATION y TEST.
+        The partition chosen is the relatively emptiest one in the families this
+        component feeds. Using the filling and not the absolute distance to the
+        target is what keeps the 80/10/10: the absolute distance rewards the
+        small bucket, because at the start it is much further from its target in
+        relative terms, and sends everything to VALIDATION and TEST.
         """
         num = den = 0.0
         for f in fams:
-            v = float(fila[f])
+            v = float(row[f])
             if v <= 0:
                 continue
-            objetivo = cupo[k][f]
-            if objetivo <= 0:
+            target = quota[k][f]
+            if target <= 0:
                 continue
-            num += v * (actual[k][f] + v) / objetivo
+            num += v * (current[k][f] + v) / target
             den += v
-        if den == 0:                      # componente de una familia sin cupo
-            return sum(actual[k][f] / max(cupo[k][f], 1) for f in fams)
+        if den == 0:                 # a component of a family with no quota
+            return sum(current[k][f] / max(quota[k][f], 1) for f in fams)
         return num / den
 
-    asig: dict[str, str] = {}
-    for comp, fila in orden.iterrows():
-        k = min(objetivos, key=lambda s: coste(s, fila))
-        asig[comp] = k
+    assigned: dict[str, str] = {}
+    for comp, row in order.iterrows():
+        k = min(targets, key=lambda s: cost(s, row))
+        assigned[comp] = k
         for f in fams:
-            actual[k][f] += fila[f]
-    return asig
+            current[k][f] += row[f]
+    return assigned
 
 
 def main() -> int:
@@ -182,7 +190,7 @@ def main() -> int:
     ap.add_argument("--fragments", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--unit", choices=("componente", "pmid"), default="componente",
-                    help="componente proteina-fragmento (por omision) o publicacion")
+                    help="protein-fragment component (the default) or publication")
     ap.add_argument("--train", type=float, default=0.80)
     ap.add_argument("--val", type=float, default=0.10)
     ap.add_argument("--seed", type=int, default=42)
@@ -190,101 +198,101 @@ def main() -> int:
 
     repo = Path(__file__).resolve().parents[3]
     args.out.mkdir(parents=True, exist_ok=True)
-    objetivos = {"train": args.train, "val": args.val,
-                 "test": round(1.0 - args.train - args.val, 10)}
-    if min(objetivos.values()) <= 0:
-        print(f"ERROR: objetivos invalidos {objetivos}", file=sys.stderr)
+    targets = {"train": args.train, "val": args.val,
+               "test": round(1.0 - args.train - args.val, 10)}
+    if min(targets.values()) <= 0:
+        print(f"ERROR: invalid targets {targets}", file=sys.stderr)
         return 2
 
     cols = ["familia", "especie", "clase", "fragmento", "label", "alelo",
             "accession", "pmid", "ss_status"]
-    # Tres formatos de entrada, por orden de preferencia. `windows.parquet` es
-    # la salida del generador DESLIZANTE (epitope_classification.py), que no
-    # tiene columna `alelo` —en una ventana deslizante los alelos de los
-    # epitopos contenidos van en `alelos`, en plural y unidos por ';'— ni
-    # `pmid` en singular. Se normalizan los nombres aqui para que el resto del
-    # script no tenga que saber de que generador viene.
-    partes = []
-    # `windows_alelo.parquet` va PRIMERO a proposito: cuando existe, es la
-    # tabla que de verdad entra al modelo, con una fila por (ventana, alelo) y
-    # sin las filas que se quedaron sin pseudosecuencia. Como el equilibrio
-    # cuenta filas de la tabla de entrada, pasarle la expandida es lo que hace
-    # que el 80/10/10 y la prevalencia salgan justos **en lo que se entrena** y
-    # no en las ventanas sin expandir, donde una ventana presentada por 43
-    # alelos pesa lo mismo que una presentada por uno.
-    for nombre, faltan in (("windows_alelo.parquet", ("ss_status",)),
-                           ("fragments_ss.parquet", ()),
-                           ("fragments.parquet", ("ss_status",)),
-                           ("windows.parquet", ("ss_status",))):
-        for f in sorted(args.fragments.rglob(nombre)):
-            disponibles = set(pq.ParquetFile(f).schema.names)
-            pedidas = [c for c in cols if c not in faltan and c in disponibles]
-            d = pd.read_parquet(f, columns=pedidas)
+    # Four input formats, in order of preference. `windows.parquet` is the
+    # output of the SLIDING generator (epitope_classification.py), which has no
+    # `alelo` column —in a sliding window the alleles of the epitopes contained
+    # go in `alelos`, plural and joined by ';'— nor `pmid` in the singular. The
+    # names are normalised here so the rest of the script does not have to know
+    # which generator it came from.
+    parts = []
+    # `windows_alelo.parquet` goes FIRST on purpose: when it exists, it is the
+    # table that really enters the model, with one row per (window, allele) and
+    # without the rows that were left with no pseudosequence. Since the
+    # balancing counts rows of the input table, handing it the expanded one is
+    # what makes the 80/10/10 and the prevalence come out right **on what is
+    # trained** and not on the unexpanded windows, where a window presented by
+    # 43 alleles weighs the same as one presented by a single allele.
+    for name, absent in (("windows_alelo.parquet", ("ss_status",)),
+                         ("fragments_ss.parquet", ()),
+                         ("fragments.parquet", ("ss_status",)),
+                         ("windows.parquet", ("ss_status",))):
+        for f in sorted(args.fragments.rglob(name)):
+            available = set(pq.ParquetFile(f).schema.names)
+            asked = [c for c in cols if c not in absent and c in available]
+            d = pd.read_parquet(f, columns=asked)
             if "alelo" not in d.columns:
                 d["alelo"] = (pd.read_parquet(f, columns=["alelos"])["alelos"]
-                              if "alelos" in disponibles else None)
+                              if "alelos" in available else None)
             if "pmid" not in d.columns:
                 d["pmid"] = (pd.read_parquet(f, columns=["pmids"])["pmids"]
-                             if "pmids" in disponibles else None)
-            partes.append(d)
-        if partes:
+                             if "pmids" in available else None)
+            parts.append(d)
+        if parts:
             break
-    if not partes:
-        print(f"ERROR: ningun fragments_ss/fragments/windows.parquet bajo "
+    if not parts:
+        print(f"ERROR: no fragments_ss/fragments/windows.parquet under "
               f"{args.fragments}", file=sys.stderr)
         return 2
-    D = pd.concat(partes, ignore_index=True)
-    print(f"filas: {len(D):,} | proteinas {D.accession.nunique():,} | "
-          f"fragmentos unicos {D.fragmento.nunique():,}")
+    D = pd.concat(parts, ignore_index=True)
+    print(f"rows: {len(D):,} | proteins {D.accession.nunique():,} | "
+          f"unique fragments {D.fragmento.nunique():,}")
 
     if args.unit == "componente":
-        D["grupo"] = componentes(D)
+        D["grupo"] = components(D)
     else:
-        # Las filas sin pmid (envios directos a IEDB) forman grupo propio por
-        # accession, para no amontonarlas todas juntas en una particion.
+        # The rows with no pmid (direct submissions to IEDB) form their own group
+        # per accession, so as not to pile them all into one partition.
         D["grupo"] = np.where(D.pmid.notna(), "m:" + D.pmid.astype(str),
                               "a:" + D.accession.astype(str))
-    tam = D.groupby("grupo").size()
-    print(f"grupos ({args.unit}): {len(tam):,} | mayor {int(tam.max()):,} filas "
-          f"({100*tam.max()/len(D):.2f} %) | mediana {int(tam.median())}")
+    size = D.groupby("grupo").size()
+    print(f"groups ({args.unit}): {len(size):,} | largest {int(size.max()):,} rows "
+          f"({100*size.max()/len(D):.2f} %) | median {int(size.median())}")
 
-    # Filas por (componente, familia, etiqueta). Hay que separar positivos de
-    # senuelos: equilibrar solo filas por familia deja la PREVALENCIA desviada
-    # —HLA-B salia al 45,54 % en TRAIN y al 57,01 % en TEST—, porque una
-    # componente puede ser casi toda positiva o casi toda senuelo.
+    # Rows per (component, family, label). Positives must be separated from
+    # decoys: balancing only rows per family leaves the PREVALENCE skewed
+    # —HLA-B came out at 45.54 % in TRAIN and 57.01 % in TEST—, because a
+    # component can be almost all positive or almost all decoy.
     mat = (D.groupby(["grupo", "familia", "label"]).size()
            .unstack(level=[1, 2], fill_value=0).astype(float))
     mat.columns = [f"{f}|{int(l)}" for f, l in mat.columns]
     rng = np.random.default_rng(args.seed)
-    asig = reparte(mat, objetivos, rng)
-    D["split"] = D.grupo.map(asig)
+    assigned = distribute(mat, targets, rng)
+    D["split"] = D.grupo.map(assigned)
 
-    # --- certificacion de ausencia de fuga ---
+    # --- certification that there is no leakage ---
     cert: dict = {}
-    for clave in ("fragmento", "accession"):
-        n = D.groupby(clave).split.nunique()
-        cruza = int((n > 1).sum())
-        cert[clave] = {"claves": int(len(n)), "en_varias_particiones": cruza}
-        print(f"  {clave:12s}: {cruza:,} de {len(n):,} en varias particiones")
+    for key in ("fragmento", "accession"):
+        n = D.groupby(key).split.nunique()
+        crossing = int((n > 1).sum())
+        cert[key] = {"claves": int(len(n)), "en_varias_particiones": crossing}
+        print(f"  {key:12s}: {crossing:,} of {len(n):,} in several partitions")
     npm = D[D.pmid.notna()].groupby("pmid").split.nunique()
     cert["pmid"] = {"claves": int(len(npm)),
                     "en_varias_particiones": int((npm > 1).sum())}
-    print(f"  {'pmid':12s}: {int((npm>1).sum()):,} de {len(npm):,} en varias "
-          f"particiones  <- NO lo corrige esta particion, se declara")
+    print(f"  {'pmid':12s}: {int((npm>1).sum()):,} of {len(npm):,} in several "
+          f"partitions  <- this partition does NOT fix it, it declares it")
     if args.unit == "componente" and cert["fragmento"]["en_varias_particiones"]:
-        print("ABORTADO: con particion por componente ninguna secuencia puede "
-              "cruzar", file=sys.stderr)
+        print("ABORTED: with a partition by component no sequence may cross",
+              file=sys.stderr)
         return 1
 
-    # --- tablas de reparto ---
-    print("\nreparto global:")
+    # --- split tables ---
+    print("\nglobal split:")
     g = D.groupby("split").agg(filas=("label", "size"),
                                pos=("label", "sum")).reindex(["train", "val", "test"])
     g["neg"] = g.filas - g.pos
     g["pct"] = (100 * g.filas / len(D)).round(2)
     g["prev"] = (100 * g.pos / g.filas).round(2)
     print(g.to_string())
-    print("\nprevalencia por familia y particion (%):")
+    print("\nprevalence per family and partition (%):")
     pv = (100 * D.pivot_table(index="familia", columns="split", values="label",
                               aggfunc="mean")).round(2)
     print(pv.reindex(columns=["train", "val", "test"]).to_string())
@@ -298,11 +306,11 @@ def main() -> int:
         "commit_git": _git_commit(repo),
         "fragmentos": str(args.fragments),
         "unidad": args.unit,
-        "objetivos": objetivos,
+        "objetivos": targets,
         "seed": args.seed,
         "filas": int(len(D)),
-        "grupos": int(len(tam)),
-        "grupo_mayor_filas": int(tam.max()),
+        "grupos": int(len(size)),
+        "grupo_mayor_filas": int(size.max()),
         "certificacion_fuga": cert,
         "reparto": g.fillna(0).astype(object).to_dict(),
         "prevalencia_por_familia": pv.fillna(0).to_dict(),
@@ -313,7 +321,7 @@ def main() -> int:
     }
     (args.out / "manifest.json").write_text(json.dumps(man, indent=2,
                                                        ensure_ascii=False))
-    print(f"\nSalida: {p}\nManifiesto: {args.out/'manifest.json'}\nDONE")
+    print(f"\nOutput: {p}\nManifest: {args.out/'manifest.json'}\nDONE")
     return 0
 
 

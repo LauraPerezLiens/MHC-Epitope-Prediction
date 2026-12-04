@@ -1,61 +1,59 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-attach_secondary_structure.py — Estructura secundaria Q3 sobre los fragmentos.
+attach_secondary_structure.py — Q3 secondary structure over the fragments.
 
-POR QUE UN SCRIPT NUEVO
------------------------
-`secondary_structure_prediction/add_secondary_structure.py` mapea al formato de
-ventanas historico (`protein_group_id`, `group_id`, `25aa_seq`, `window_start`),
-que el pipeline nuevo ya no produce. Este hace lo mismo sobre los fragmentos de
-`build_fragments.py`.
+Note on naming: the added column names (`secondary_structure`,
+`ss_ocurrencias`, `ss_status`), the `ss_status` values and the manifest keys
+stay as they are, because they name data written to disk and read by the
+stages downstream.
 
-EL PUNTO DE DISENO QUE IMPORTA
-------------------------------
-La estructura secundaria se predice sobre **la proteina completa** y luego se
-**corta** por las coordenadas del fragmento. NO se predice sobre el fragmento
-aislado, y la diferencia no es menor: ProteinUnet necesita contexto, y un
-fragmento de 21 aa sacado de su proteina da una prediccion distinta —y peor—
-que el mismo tramo predicho dentro de la proteina. Ademas cortar es gratis:
-32.443 predicciones en lugar de 4,15 millones.
+THE DESIGN POINT THAT MATTERS
+-----------------------------
+The secondary structure is predicted over **the complete protein** and then
+**cut** by the fragment's coordinates. It is NOT predicted over the isolated
+fragment, and the difference is not minor: ProteinUnet needs context, and a
+21-aa fragment taken out of its protein gives a different —and worse—
+prediction than the same stretch predicted inside the protein. Cutting is also
+free: 32,443 predictions instead of 4.15 million.
 
-Esto es lo que ya hacia el pipeline historico y conviene conservarlo:
-`predict_secondary_structure.py` corre sobre la proteina entera, con ventanas de
-1.024 residuos y 200 de solape, promediando probabilidades antes de asignar
-estados.
+That is what the historical pipeline already did and it is worth keeping:
+`predict_secondary_structure.py` runs over the whole protein, with windows of
+1,024 residues and 200 of overlap, averaging probabilities before assigning
+states.
 
-LO QUE SE VERIFICA, Y NO ES OPCIONAL
-------------------------------------
-Cortar por coordenadas solo es valido si la secuencia almacenada es la misma
-sobre la que se calcularon esas coordenadas. Por eso, para cada fragmento:
+WHAT IS VERIFIED, AND IT IS NOT OPTIONAL
+----------------------------------------
+Cutting by coordinates is only valid if the stored sequence is the same one
+those coordinates were computed over. So, for each fragment:
 
-  1. La cadena de estructura y la secuencia de la proteina miden lo mismo.
-  2. El tramo `[frag_inicio-1 : frag_fin]` de la proteina es **identico** al
-     fragmento. Si no lo es, la fila se marca `sequence_mismatch` y NO se le
-     asigna estructura: asignarla seria alinear mal el dato estructural con el
-     dato de secuencia, que es un error silencioso y grave.
+  1. The structure string and the protein's sequence are the same length.
+  2. The stretch `[frag_inicio-1 : frag_fin]` of the protein is **identical** to
+     the fragment. If it is not, the row is marked `sequence_mismatch` and is
+     given NO structure: assigning it would misalign the structural datum with
+     the sequence datum, which is a silent and serious error.
 
-Comprobado al construir: las 30.933 proteinas con estructura historica tienen
-secuencia **identica** a la nuestra, cero discrepancias.
+Checked when building: the 30,933 proteins with historical structure have a
+sequence **identical** to ours, zero discrepancies.
 
-Los senuelos no llevan coordenadas (`frag_inicio` vacio), asi que se localizan
-buscando el fragmento como subcadena exacta de su proteina. Si aparece mas de
-una vez se usa la primera: el tramo de estructura puede diferir entre
-ocurrencias, y eso se marca en `ss_ocurrencias`.
+The decoys carry no coordinates (`frag_inicio` empty), so they are located by
+searching for the fragment as an exact substring of its protein. If it appears
+more than once the first is used: the structure stretch may differ between
+occurrences, and that is marked in `ss_ocurrencias`.
 
-ESTADOS DE `ss_status`
-----------------------
-  `ok`                       estructura asignada y verificada
-  `protein_not_found`        la proteina no tiene estructura calculada
-  `protein_non_canonical`    la proteina trae B, U, X o Z: ProteinUnet la
-                             rechaza. Son 190 proteinas, el 0,16 % de los
-                             fragmentos. Esas filas se quedan sin estructura.
-  `length_mismatch`          estructura y secuencia de distinta longitud
-  `sequence_mismatch`        el tramo de la proteina no es el fragmento
-  `not_located`              senuelo que no se encuentra en su proteina
+`ss_status` STATES
+------------------
+  `ok`                       structure assigned and verified
+  `protein_not_found`        the protein has no computed structure
+  `protein_non_canonical`    the protein carries B, U, X or Z: ProteinUnet
+                             rejects it. 190 proteins, 0.16 % of the fragments.
+                             Those rows are left without structure.
+  `length_mismatch`          structure and sequence of different lengths
+  `sequence_mismatch`        the protein's stretch is not the fragment
+  `not_located`              a decoy that is not found in its protein
 
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/fragments/attach_secondary_structure.py \\
         --fragments data/fragments_w21 \\
@@ -87,9 +85,9 @@ def _git_commit(repo: Path) -> str | None:
         h = r.stdout.strip()
         if not h:
             return None
-        # §19 pide el commit Y el estado del repositorio: devolver el hash a
-        # secas con el arbol modificado senala un codigo que no es el que se
-        # ejecuto, y quien reproduzca desde ese commit no vera los cambios.
+        # §19 asks for the commit AND the repository's state: returning the
+        # bare hash with a modified tree points at code that is not the one that
+        # ran, and whoever reproduces from that commit will not see the changes.
         s = subprocess.run(["git", "-C", str(repo), "status", "--porcelain",
                             "--untracked-files=no"],
                            capture_output=True, text=True, timeout=10)
@@ -106,9 +104,9 @@ def _sha256(p: Path) -> str:
     return h.hexdigest()
 
 
-def una_familia(df: pd.DataFrame, seqs: dict[str, str], ss: dict[str, str],
-                w: int) -> tuple[pd.DataFrame, Counter]:
-    est = Counter()
+def one_family(df: pd.DataFrame, seqs: dict[str, str], ss: dict[str, str],
+               w: int) -> tuple[pd.DataFrame, Counter]:
+    stats = Counter()
     out_ss: list[str | None] = []
     out_oc: list[int | None] = []
     out_st: list[str] = []
@@ -116,18 +114,18 @@ def una_familia(df: pd.DataFrame, seqs: dict[str, str], ss: dict[str, str],
     for r in df.itertuples(index=False):
         acc = r.accession
         prot = seqs.get(acc)
-        estr = ss.get(acc)
-        if estr is None:
-            # Distinguir "no se calculo" de "no se puede calcular".
-            motivo = ("protein_non_canonical"
+        struct = ss.get(acc)
+        if struct is None:
+            # Tell "was not computed" apart from "cannot be computed".
+            reason = ("protein_non_canonical"
                       if prot is not None and not set(prot) <= CANONICAL_AA
                       else "protein_not_found")
-            out_ss.append(None); out_oc.append(None); out_st.append(motivo)
-            est[motivo] += 1
+            out_ss.append(None); out_oc.append(None); out_st.append(reason)
+            stats[reason] += 1
             continue
-        if prot is None or len(prot) != len(estr):
+        if prot is None or len(prot) != len(struct):
             out_ss.append(None); out_oc.append(None); out_st.append("length_mismatch")
-            est["length_mismatch"] += 1
+            stats["length_mismatch"] += 1
             continue
 
         if pd.notna(r.frag_inicio):
@@ -138,43 +136,43 @@ def una_familia(df: pd.DataFrame, seqs: dict[str, str], ss: dict[str, str],
             a = prot.find(r.fragmento)
             if a < 0:
                 out_ss.append(None); out_oc.append(None); out_st.append("not_located")
-                est["not_located"] += 1
+                stats["not_located"] += 1
                 continue
             b = a + w
             oc = prot.count(r.fragmento)
 
         if prot[a:b] != r.fragmento:
             out_ss.append(None); out_oc.append(None); out_st.append("sequence_mismatch")
-            est["sequence_mismatch"] += 1
+            stats["sequence_mismatch"] += 1
             continue
-        tramo = estr[a:b]
-        if len(tramo) != w or not set(tramo) <= Q3:
+        stretch = struct[a:b]
+        if len(stretch) != w or not set(stretch) <= Q3:
             out_ss.append(None); out_oc.append(None); out_st.append("length_mismatch")
-            est["length_mismatch"] += 1
+            stats["length_mismatch"] += 1
             continue
-        out_ss.append(tramo); out_oc.append(oc); out_st.append("ok")
-        est["ok"] += 1
+        out_ss.append(stretch); out_oc.append(oc); out_st.append("ok")
+        stats["ok"] += 1
 
     df = df.copy()
     df["secondary_structure"] = out_ss
     df["ss_ocurrencias"] = out_oc
     df["ss_status"] = out_st
-    return df, est
+    return df, stats
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fragments", required=True, type=Path)
     ap.add_argument("--structure", required=True, type=Path,
-                    help="parquet con columnas accession, secuencia, estructura")
+                    help="parquet with columns accession, secuencia, estructura")
     ap.add_argument("--proteins", type=Path,
                     default=Path("data/parent_proteins_20261125/parent_proteins.parquet"))
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--format", choices=("parquet", "csv", "both"), default="parquet",
-                    help=("formato de salida. Por omision solo Parquet, decision de Laura\n"
-                          "del 27 nov: el CSV se pide explicitamente cuando hace falta\n"
-                          "inspeccionar a ojo. Las tablas son de millones de filas y su\n"
-                          "CSV puede ser dos ordenes de magnitud mayor."))
+                    help=("output format. Only Parquet by default, Laura's decision\n"
+                          "of 27 Nov: the CSV is asked for explicitly when the columns\n"
+                          "need inspecting by eye. The tables run to millions of rows\n"
+                          "and their CSV can be two orders of magnitude larger."))
     args = ap.parse_args()
 
     repo = Path(__file__).resolve().parents[3]
@@ -184,7 +182,7 @@ def main() -> int:
     seqs = dict(zip(pt.accession, pt.secuencia))
     st = pd.read_parquet(args.structure)
     ss = dict(zip(st.accession, st.estructura))
-    print(f"proteinas: {len(seqs):,} | con estructura: {len(ss):,} "
+    print(f"proteins: {len(seqs):,} | with structure: {len(ss):,} "
           f"({100*len(ss)/len(seqs):.2f} %)")
 
     man = {
@@ -206,36 +204,36 @@ def main() -> int:
         rel = f.relative_to(args.fragments).parent
         df = pd.read_parquet(f)
         w = int(df.ventana.iloc[0]) if len(df) else 0
-        out, est = una_familia(df, seqs, ss, w)
-        tot.update(est)
+        out, stats = one_family(df, seqs, ss, w)
+        tot.update(stats)
         d = args.out / rel
         d.mkdir(parents=True, exist_ok=True)
-        salidas = {}
+        outputs = {}
         if args.format in ("parquet", "both"):
             p = d / "fragments_ss.parquet"
             out.to_parquet(p, index=False, compression="zstd")
-            salidas[str(p)] = {"sha256": _sha256(p), "bytes": p.stat().st_size}
+            outputs[str(p)] = {"sha256": _sha256(p), "bytes": p.stat().st_size}
         if args.format in ("csv", "both"):
             p = d / "fragments_ss.csv"
             out.to_csv(p, index=False)
-            salidas[str(p)] = {"sha256": _sha256(p), "bytes": p.stat().st_size}
+            outputs[str(p)] = {"sha256": _sha256(p), "bytes": p.stat().st_size}
         man["familias"][str(rel)] = {"filas": len(out), "ventana": w,
-                                     "estados": dict(est), "salidas": salidas}
-        ok = est.get("ok", 0)
-        print(f"[{str(rel):22s}] {len(out):9,} filas | ok {ok:9,} "
+                                     "estados": dict(stats), "salidas": outputs}
+        ok = stats.get("ok", 0)
+        print(f"[{str(rel):22s}] {len(out):9,} rows | ok {ok:9,} "
               f"({100*ok/len(out) if len(out) else 0:6.2f} %) | "
-              + " ".join(f"{k} {v:,}" for k, v in est.items() if k != "ok"))
+              + " ".join(f"{k} {v:,}" for k, v in stats.items() if k != "ok"))
 
     n = sum(tot.values())
     man["estados_totales"] = dict(tot)
     man["cobertura_pct"] = round(100.0 * tot.get("ok", 0) / n, 4) if n else 0.0
     (args.out / "manifest.json").write_text(json.dumps(man, indent=2, ensure_ascii=False))
-    print(f"\nTOTAL {n:,} filas | con estructura {tot.get('ok',0):,} "
+    print(f"\nTOTAL {n:,} rows | with structure {tot.get('ok',0):,} "
           f"({man['cobertura_pct']:.3f} %)")
     for k, v in sorted(tot.items(), key=lambda kv: -kv[1]):
         if k != "ok":
             print(f"  {k:24s} {v:9,}  ({100*v/n:.3f} %)")
-    print(f"Manifiesto: {args.out/'manifest.json'}\nDONE")
+    print(f"Manifest: {args.out/'manifest.json'}\nDONE")
     return 0
 
 
