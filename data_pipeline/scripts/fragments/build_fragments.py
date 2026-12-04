@@ -59,7 +59,7 @@ USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     # configuracion de Laura: 15 aa en clase I, 20 en clase II
-    $P -u data_pipeline/scripts/data_download/build_fragments.py \\
+    $P -u data_pipeline/scripts/fragments/build_fragments.py \\
         --clean data/data_raw_full_20261124_clean \\
         --proteins data/parent_proteins_20261125/parent_proteins.parquet \\
         --out data/fragments_15_20 --w-class-i 15 --w-class-ii 20
@@ -357,7 +357,7 @@ def main() -> int:
     print(f"proteinas disponibles: {len(prot_all):,}")
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/build_fragments.py",
+        "generado_por": "data_pipeline/scripts/fragments/build_fragments.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": _git_commit(repo),
         "dataset_limpio": str(args.clean),

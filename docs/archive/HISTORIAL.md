@@ -2,7 +2,7 @@
 
 Refunde `NAP_CNB_technical_history.md`, `mlp_experiment_history.md`, `INDICE_EVIDENCIA.md`, `NAP_CNB_v2_training_guide.md`, `NAP_CNB_pipeline_refactoring_plan.md` y `nap_cnb_v2_reutilizacion.md`.
 
-> Los números vigentes están en **[`results/RESULTADOS.md`](../results/RESULTADOS.md)**. Las decisiones abiertas, en **[`CLAUDE.md`](../CLAUDE.md)**.
+> Los números vigentes están en **[`results/RESULTADOS.md`](../../results/RESULTADOS.md)**. Las decisiones abiertas, en **[`CLAUDE.md`](../../CLAUDE.md)**.
 
 ---
 
@@ -104,7 +104,7 @@ TEST puntuado una vez, modelo elegido por VALIDATION, prevalencia real conservad
 | LR | componentes de proteína | 0,662294 | 0,379399 | 24,385 % |
 | MLP | componentes de proteína | 0,674668 | 0,395093 | 24,385 % |
 
-Tres lecturas, desarrolladas en [`results/RESULTADOS.md`](../results/RESULTADOS.md):
+Tres lecturas, desarrolladas en [`results/RESULTADOS.md`](../../results/RESULTADOS.md):
 
 1. **Es generalización real.** Eliminar toda la fuga por homología cuesta 0,0054.
 2. **SecondaryBERT resta.** Solo ProtT5 (0,682302) supera a ProtT5 + SecondaryBERT (0,680107).

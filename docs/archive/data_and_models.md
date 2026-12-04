@@ -1,5 +1,7 @@
 # Data provenance, schema and model inventory
 
+> **Documento archivado.** Describe el contrato D1/D2 y los artefactos del pipeline retirado. **D1 esta cerrado y D2 nunca se construyo**, de modo que esto es historia, no un contrato en vigor. Los scripts que citaba se borraron: sus nombres quedan como texto, recuperables en el historial de git. El estado vigente esta en `CLAUDE.md` y en [la documentacion del pipeline](../../data_pipeline/scripts/README.md).
+
 All paths are relative to the `lperez_nn/` project root unless stated otherwise. Code and documentation share one Git repository; datasets and model weights are excluded.
 
 ## Source data and versions
@@ -12,7 +14,7 @@ All paths are relative to the `lperez_nn/` project root unless stated otherwise.
 
 These statements describe the provenance captured by the current scripts and inspected manifests. Download dates and exact source releases are not established here; dates in report or archive filenames are processing dates, not evidence of source acquisition. “UniRef30” names the local 30%-identity representative set derived from UniRef50, not an official database release.
 
-The [download](../scripts/data_download/build_iedb_dataset.py), [protein retrieval](../scripts/data_classification/fetch_parent_proteins_fastas.py) and [clustering](../scripts/secondaryBERT/cluster_uniref50_to_uniref30_mmseqs.py) scripts define the queries and transformations. Their current configuration alone does not reproduce a historical upstream snapshot.
+The `download`, `protein retrieval` and `clustering` scripts define the queries and transformations. Their current configuration alone does not reproduce a historical upstream snapshot.
 
 ## Local storage
 
@@ -48,7 +50,7 @@ See [data](../../data/README.md) and [archive restoration](../../data/used_data/
 
 Human datasets cover MHC-I HLA-A/B/C and MHC-II HLA-DP/DQ/DR. Mouse datasets cover MHC-I H2-D/K/L and MHC-II H2-IA/IE. These labels aggregate families, not individual alleles.
 
-IDs are local to each classification dataset. A window containing multiple epitopes can produce multiple examples and group IDs. The historical row split allows shared groups and proteins across splits; see [split generation](../scripts/data_splitting/README.md).
+IDs are local to each classification dataset. A window containing multiple epitopes can produce multiple examples and group IDs. The historical row split allows shared groups and proteins across splits; see `split generation`.
 
 ## Example generation and identifiers
 
@@ -86,7 +88,7 @@ The shuffle manifest records seed 42, 1,024 buckets, chunk size, source mappings
 | `*.archive.json` and `ARCHIVED.json` | Per-file original/archive SHA-256 records and completed archive-tree marker; decompressed content is verified before source removal |
 | `*.tar.zst.sha256` and `*.verification.json` | Historical raw/intermediate/UniRef archive checksums and records of full GNU tar comparison against original directories |
 
-Full `--verify-only` verification checks feature and metadata content; normal completed-output checks hash metadata, inspect feature size/shape/type and hash features with changed recorded timestamps. Quick checks are not a complete feature-content verification. Legacy records without metadata hashes require original source metadata or its archive checksum records; an output cannot supply its own independent source evidence. Checksums establish consistency with recorded local artifacts. An exchange of historical ProtT5 rows before the first recorded hash can pass conversion and SHA-256 verification. The original index resolves a physical position. Independent evidence is needed to link each historical vector to its original sequence. See [source archiving](../scripts/data_archiving/README.md) for restoration. The concatenated training tree is independent of the source archives; those archives are needed to recover detailed source-row provenance.
+Full `--verify-only` verification checks feature and metadata content; normal completed-output checks hash metadata, inspect feature size/shape/type and hash features with changed recorded timestamps. Quick checks are not a complete feature-content verification. Legacy records without metadata hashes require original source metadata or its archive checksum records; an output cannot supply its own independent source evidence. Checksums establish consistency with recorded local artifacts. An exchange of historical ProtT5 rows before the first recorded hash can pass conversion and SHA-256 verification. The original index resolves a physical position. Independent evidence is needed to link each historical vector to its original sequence. See `source archiving` for restoration. The concatenated training tree is independent of the source archives; those archives are needed to recover detailed source-row provenance.
 
 ## Certified D1 and planned D2
 
@@ -98,13 +100,13 @@ The stored D1 modalities are separate. ProtT5 resolves a 1,024-value vector via 
 
 Structural recovery checks the source reference, coordinates, C/H/E crop and expected counts. It publishes through a staging directory and final rename. Each invocation requires a new output location. A controlled failure before rename was tested. Abrupt termination and detecting a different valid position with the same count remain open.
 
-See [D1 organization](../../docs/PIPELINE.md) and the [v2 training guide](../../docs/HISTORIAL.md).
+See [D1 organization](PIPELINE.md) and the `v2 training guide`.
 
 ## Public availability
 
 GitHub contains the pipeline and training code, documentation, environment specifications and [aggregate chunk-label counts](../../reports/README.md). Full datasets, manifests stored inside dataset directories, model weights/tokenizers, fitted scalers, verification records, logs and training outputs remain local and are excluded by `.gitignore`.
 
-A [synthetic example](../../examples/README.md) generates artificial data for loader, normalization and CPU inference checks without the local artifacts.
+A `synthetic example` generates artificial data for loader, normalization and CPU inference checks without the local artifacts.
 
 ## Models
 
@@ -114,7 +116,7 @@ A [synthetic example](../../examples/README.md) generates artificial data for lo
 | SecondaryBERT | BERT MLM with an eight-token vocabulary, hidden size 768, 12 layers, 12 attention heads, intermediate size 3072 and 30 position embeddings |
 | `Rostlab/prot_t5_xl_half_uniref50-enc` | ProtT5 encoder/tokenizer loaded through Hugging Face by the primary embedding generator |
 
-SecondaryBERT must preserve uppercase C/H/E with token IDs 5/6/7. The embedding checker rejects references to the legacy `secondary_bert_mlm` directory. See [SecondaryBERT training](../scripts/secondaryBERT/README.md) for tokenizer checks and model output selection.
+SecondaryBERT must preserve uppercase C/H/E with token IDs 5/6/7. The embedding checker rejects references to the legacy `secondary_bert_mlm` directory. See `SecondaryBERT training` for tokenizer checks and model output selection.
 
 ## Classifier evaluation
 

@@ -59,7 +59,7 @@ por secuencia, asi que esa tabla se deriva despues sin recalcular nada.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_classification/epitope_classification.py \
+    $P -u data_pipeline/scripts/fragments/epitope_classification.py \
         --clean data/data_raw_full_20261126_clean \
         --proteins data/parent_proteins_20261126/parent_proteins.parquet \
         --out data/windows_w25_20261126 \
@@ -569,7 +569,7 @@ def main() -> None:
     filas = sum(r.get("filas", 0) for r in resultados)
     pos = sum(r.get("positivas", 0) for r in resultados)
     manifiesto = {
-        "generado_por": "data_pipeline/scripts/data_classification/epitope_classification.py",
+        "generado_por": "data_pipeline/scripts/fragments/epitope_classification.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": commit_git(),
         "criterio": ("una fila por ventana; label=1 si la ventana contiene entero al "

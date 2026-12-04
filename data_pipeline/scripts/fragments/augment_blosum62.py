@@ -89,7 +89,7 @@ USAGE
 -----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
 
-    $P -u data_pipeline/scripts/data_augmentation/augment_blosum62.py \\
+    $P -u data_pipeline/scripts/fragments/augment_blosum62.py \\
         --fragments data/fragments_w25_centrado_20261127 \\
         --splits    data/splits_w25_centrado_20261127/splits.parquet \\
         --out       data/augmented_w25_centrado_repo_20261127 \\
@@ -412,7 +412,7 @@ def main() -> int:
     tot_o = sum(r["originales_aumentados"] for r in results)
     tot_v = sum(r["variantes_generadas"] for r in results)
     manifest = {
-        "generado_por": "data_pipeline/scripts/data_augmentation/augment_blosum62.py",
+        "generado_por": "data_pipeline/scripts/fragments/augment_blosum62.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": git_commit(),
         "fragmentos": str(args.fragments),

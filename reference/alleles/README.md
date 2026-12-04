@@ -8,7 +8,7 @@ pseudosecuencia al estilo NetMHCpan.
 | | |
 |---|---|
 | `allele_inventory_20261130.csv/.json` | Censo de los 453 alelos del export limpio con su vigencia en IPD-IMGT/HLA 3.66.0 y una `decision` por alelo. **Generado ad hoc el 30 nov 2026, sin script versionado.** Dos de sus columnas tienen defectos conocidos, abajo. |
-| `pseudosec_20261201_ii/` | Salida de `data_pipeline/scripts/data_download/build_allele_pseudosequences.py` sobre el censo definitivo. **Es la tabla que hay que usar.** |
+| `pseudosec_20261201_ii/` | Salida de `data_pipeline/scripts/alleles/build_allele_pseudosequences.py` sobre el censo definitivo. **Es la tabla que hay que usar.** |
 | `own_derivations.csv` | Las 4 pseudosecuencias que ninguna tabla oficial trae, derivadas por nosotros, **cada una con su método, su fuente y su verificación**. El script las consulta DESPUÉS de las tablas oficiales, nunca en lugar de ellas. |
 | `pseudosec_20261201/`, `pseudosec_20261201_final/` | Pasadas anteriores del 1 dic, cuando clase II estaba sin resolver (68,76 % y 72,73 % de cobertura). Se conservan por trazabilidad; **no usarlas.** |
 

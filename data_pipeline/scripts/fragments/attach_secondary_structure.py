@@ -57,7 +57,7 @@ ESTADOS DE `ss_status`
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/attach_secondary_structure.py \\
+    $P -u data_pipeline/scripts/fragments/attach_secondary_structure.py \\
         --fragments data/fragments_w21 \\
         --structure data/secondary_structure_20261125/secondary_structure.parquet \\
         --out data/fragments_w21_ss
@@ -188,7 +188,7 @@ def main() -> int:
           f"({100*len(ss)/len(seqs):.2f} %)")
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/attach_secondary_structure.py",
+        "generado_por": "data_pipeline/scripts/fragments/attach_secondary_structure.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": _git_commit(repo),
         "fragmentos": str(args.fragments),

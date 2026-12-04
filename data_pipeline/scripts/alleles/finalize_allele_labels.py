@@ -90,7 +90,7 @@ decision es reversible.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/finalize_allele_labels.py \\
+    $P -u data_pipeline/scripts/alleles/finalize_allele_labels.py \\
         --clean data/data_raw_full_20261201_clean_rescatado \\
         --curado reference/alleles/study_resolution.csv \\
         --out data/data_raw_full_20261201_clean_final \\
@@ -382,7 +382,7 @@ def main() -> int:
                   for k, v in sorted(completa_cadena.items())]).to_csv(
         args.informe / "chain_ld.csv", index=False)
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/finalize_allele_labels.py",
+        "generado_por": "data_pipeline/scripts/alleles/finalize_allele_labels.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": git_commit(repo),
         "entrada": str(args.clean), "curado": str(args.curado),

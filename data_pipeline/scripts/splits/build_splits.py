@@ -45,7 +45,7 @@ reparto por familia resultante se mide y se reporta.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/build_splits.py \\
+    $P -u data_pipeline/scripts/splits/build_splits.py \\
         --fragments data/fragments_w21_ss --out data/splits_w21 --seed 42
 """
 
@@ -293,7 +293,7 @@ def main() -> int:
     D[["familia", "accession", "fragmento", "grupo", "split"]].to_parquet(
         p, index=False, compression="zstd")
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/build_splits.py",
+        "generado_por": "data_pipeline/scripts/splits/build_splits.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": _git_commit(repo),
         "fragmentos": str(args.fragments),

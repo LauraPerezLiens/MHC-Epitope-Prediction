@@ -48,7 +48,7 @@ exacto de fallos de cada una, no un OK global.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/validate_clean_export.py \\
+    $P -u data_pipeline/scripts/clean/validate_clean_export.py \\
         --clean data/data_raw_full_20261126_clean \\
         --proteins data/parent_proteins_20261127/parent_proteins.parquet
 """

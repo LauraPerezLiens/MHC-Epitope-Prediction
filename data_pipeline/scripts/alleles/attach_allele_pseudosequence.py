@@ -71,7 +71,7 @@ grave: entrenar con filas sin particion asignada.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/attach_allele_pseudosequence.py \\
+    $P -u data_pipeline/scripts/alleles/attach_allele_pseudosequence.py \\
         --fragments data/fragments_w25_deslizante_20261201_final2 \\
         --pseudosec reference/alleles/pseudosec_20261201_ii/allele_pseudosequences.parquet \\
         --splits data/splits_w25_deslizante_20261201_final2/splits.parquet \\
@@ -311,7 +311,7 @@ def main() -> int:
               f"({antes - len(S2):,} retiradas) | {rep}")
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/attach_allele_pseudosequence.py",
+        "generado_por": "data_pipeline/scripts/alleles/attach_allele_pseudosequence.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "fragmentos": str(args.fragments),

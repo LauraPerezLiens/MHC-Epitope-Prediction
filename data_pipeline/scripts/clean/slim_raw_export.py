@@ -78,7 +78,7 @@ USO
     P=/home/nap/miniconda3/envs/nap_env/bin/python
 
     # dataset de trabajo (lo normal): los 3 filtros, mhc y tcell
-    $P -u data_pipeline/scripts/data_download/slim_raw_export.py \
+    $P -u data_pipeline/scripts/clean/slim_raw_export.py \
         --raw data/data_raw_full_YYYYMMDD \
         --out data/data_raw_full_YYYYMMDD_clean \
         --columns core --kind ambos --census
@@ -1222,7 +1222,7 @@ def main() -> int:
     ap.add_argument("--require-complete", action="store_true",
                     help=("exige que toda columna conservada este rellena en toda fila "
                           "(salvo reference__pmid). Desactivado desde el 27 nov. NO "
-                          "usarlo con 'tcell': se lleva el 100 % de las filas."))
+                          "usarlo con 'tcell': se lleva el 100 %% de las filas."))
     ap.add_argument("--allow-incomplete", action="store_true",
                     help="obsoleto: la completitud ya no se aplica por omision. Se ignora.")
     ap.add_argument("--drop-modified", action="store_true",

@@ -9,7 +9,7 @@ two classes whose dependencies are still alive are kept.
 """
 import unittest
 
-from data_pipeline.scripts.data_augmentation.augment_blosum62 import (
+from data_pipeline.scripts.fragments.augment_blosum62 import (
     best_substitute,
     load_blosum62,
     repo_variants,
@@ -56,21 +56,21 @@ class AugmentationTests(unittest.TestCase):
 
 class ClassificationTests(unittest.TestCase):
     def test_epitope_match_uses_one_based_exact_coordinates(self):
-        from data_pipeline.scripts.data_classification.epitope_classification import validate_exact_match
+        from data_pipeline.scripts.fragments.epitope_classification import validate_exact_match
         protein = 'ACDEFGHIKLMNPQRSTVWY'
         self.assertTrue(validate_exact_match(protein, 'DEF', 3, 5))
         for start, end in [(4, 6), (0, 2), (19, 21)]:
             self.assertFalse(validate_exact_match(protein, 'DEF', start, end))
 
     def test_epitopes_at_both_window_boundaries_match_exactly(self):
-        from data_pipeline.scripts.data_classification.epitope_classification import validate_exact_match
+        from data_pipeline.scripts.fragments.epitope_classification import validate_exact_match
         window = 'ACDEFGHIKLMNPQRSTVWYACDEF'
         self.assertTrue(validate_exact_match(window, 'ACD', 1, 3))
         self.assertTrue(validate_exact_match(window, 'DEF', 23, 25))
         self.assertTrue(validate_exact_match(window, window, 1, 25))
 
     def test_position_score_is_centered_and_symmetric(self):
-        from data_pipeline.scripts.data_classification.epitope_classification import compute_epitope_position_score
+        from data_pipeline.scripts.fragments.epitope_classification import compute_epitope_position_score
         centered = compute_epitope_position_score(1, 25, 10, 16, 25)
         left = compute_epitope_position_score(1, 25, 1, 7, 25)
         right = compute_epitope_position_score(1, 25, 19, 25, 25)

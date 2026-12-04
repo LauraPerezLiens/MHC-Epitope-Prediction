@@ -37,7 +37,7 @@ Y despues, la perdida que no es del generador sino de la representacion:
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/rows_lost_per_allele.py \\
+    $P -u data_pipeline/scripts/alleles/rows_lost_per_allele.py \\
         --clean data/data_raw_full_20261201_clean_rescatado \\
         --pseudosec reference/alleles/pseudosec_20261201/allele_pseudosequences.parquet \\
         --out reports/audits/rows_lost_per_allele_20261201
@@ -59,7 +59,7 @@ import pandas as pd
 # divergieran, esta tabla atribuiria las perdidas a causas equivocadas sin que
 # nada lo delatase.
 _GEN = (Path(__file__).resolve().parents[1]
-        / "data_classification" / "epitope_classification.py")
+        / "fragments" / "epitope_classification.py")
 _spec = importlib.util.spec_from_file_location("_epiclass", _GEN)
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
@@ -193,7 +193,7 @@ def main() -> int:
     print(F.to_string(index=False))
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/rows_lost_per_allele.py",
+        "generado_por": "data_pipeline/scripts/alleles/rows_lost_per_allele.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "clean": str(args.clean), "pseudosec": str(args.pseudosec),

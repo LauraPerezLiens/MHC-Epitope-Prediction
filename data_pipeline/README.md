@@ -1,55 +1,65 @@
 # Data pipeline
 
-The diagram describes the historical data flow for the [MLP classifier](../neural_network/MLP/README.md).
+The code that turns IEDB and UniProt into trainable examples. **The stage index,
+with the order and the commands, is [`scripts/README.md`](scripts/README.md)**;
+the authority on each script is its own docstring.
 
 ```text
-IEDB positive MHC / T-cell assays (human and mouse)
-  → parent-protein retrieval and validation
-  → labeled 25-aa windows
-      ├── BLOSUM62 variants → ProtT5 (1,024 features)
-      └── ProteinUnet predictions → SecondaryBERT (768 features per group)
-  → global row shuffle → splits and metadata
-  → feature concatenation → MLP normalization, training and evaluation
+IEDB mhc_export, 11 families          UniProt parent proteins
+        │                                      │
+        └──────────────┬───────────────────────┘
+                       ▼
+   1 download  →  2 clean  →  3 alleles  →  4 fragments  →  5 splits
+                                   │                            │
+                                   └──────► 6 embeddings ◄───────┘
+                                        ProtT5 + SecondaryBERT
 ```
 
-SecondaryBERT is pretrained separately:
+SecondaryBERT is pretrained separately, from UniRef50 clustered at 30 % identity
+through ProteinUnet to masked-language modelling; see
+[`scripts/secondary_structure_models/`](scripts/secondary_structure_models/README.md).
+“UniRef30” names the local clustered representative set, not an official UniRef
+release.
 
-```text
-UniRef50 → MMseqs2 clustering at 30% identity → FASTA chunks
-  → ProteinUnet → C/H/E Parquet splits → BERT masked-language modeling
-```
+## Running it
 
-“UniRef30” names the local clustered representative set, not an official UniRef release.
+Commands run from the `lperez_nn/` project root. The [environment
+specification](../env/nap_env.yml) records the current `nap_env`; ProteinUnet
+prediction needs the separate [`proteinunet_env`](../env/proteinunet_env.yml),
+which pins a TensorFlow/Keras compatible with the saved model. See [environment
+setup](../env/README.md).
 
-## Modules
+Datasets and weights are excluded from git, and archived inputs must be restored
+before re-running an earlier stage; see [local data](../data/README.md). Default
+paths resolve from each script's location, so they do not depend on a username
+or on the working directory; CLI path options override them.
 
-| Directory | Purpose |
-|---|---|
-| [data_download](scripts/data_download/README.md) | Download and deduplicate positive IEDB events |
-| [data_classification](scripts/data_classification/README.md) | Retrieve parent proteins and label windows |
-| [global_epitope_labels](scripts/global_epitope_labels/README.md) | Aggregate exact original sequence annotations across the 11 MHC families |
-| [data_augmentation](scripts/data_augmentation/README.md) | Generate single-substitution BLOSUM62 variants |
-| [secondary_structure_prediction](scripts/secondary_structure_prediction/README.md) | Predict protein structure and map it to windows |
-| [secondaryBERT](scripts/secondaryBERT/README.md) | Build structural datasets, pretrain and validate BERT |
-| [embeddings](scripts/embeddings/README.md) | Generate and check ProtT5 and SecondaryBERT features |
-| [data_shuffling](scripts/data_shuffling/README.md) | Shuffle rows and recover interrupted runs |
-| [data_splitting](scripts/data_splitting/README.md) | Assign splits and validate compact metadata |
-| [embedding_concatenation](scripts/embedding_concatenation/README.md) | Combine both representations |
-| [data_archiving](scripts/data_archiving/README.md) | Compress and verify consumed sources |
+## How to read the dataset
 
-See [processing steps](scripts/README.md) for execution order and the [data and model inventory](docs/data_and_models.md) for artifact formats and recorded validation results.
+- **A positive window contains a recorded positive epitope entire.** The other
+  windows are labelled negative but are **not** experimentally verified
+  negatives: the problem is positive-unlabeled.
+- **The label is by sequence, not by the annotated coordinate.** If a peptide is
+  a known epitope of the family, a window containing it is positive wherever the
+  window comes from. Measured in H2-K: 38,682 distinct epitope sequences occur
+  84,007 times across the family's proteins, 2.17 occurrences per peptide.
+  Labelling only by the coordinate would have left more than half of those
+  occurrences negative.
+- **One row per window, not one per epitope contained.** A window with ten
+  epitopes is one example, not ten. The epitopes and alleles it contains are
+  annotation in columns.
+- **Sliding rows are not independent observations.** Neighbouring windows share
+  24 of 25 residues, so the example count is far larger than the information
+  count. Say so when reporting dataset sizes.
+- **BLOSUM62 variants inherit the original's label**, and the mutant's structure
+  is not predicted independently. They exist only in TRAIN, and `group_id` ties
+  each variant to its original: those rows must never be separated by a later
+  partition or sample.
+- **The allele is kept verbatim.** The family is a mechanism for enumerating
+  queries, never a label. `HLA-A` is not a haplotype: it is hundreds of alleles
+  with incompatible binding motifs.
 
-## Running the pipeline
-
-Commands are run from the `lperez_nn/` project root unless stated otherwise. The [environment specification](../env/nap_env.yml) records the current `nap_env`. Run the two ProteinUnet prediction scripts with the separate [proteinunet_env](../env/proteinunet_env.yml), which pins TensorFlow/Keras compatible with the saved model. See [environment setup](../env/README.md).
-
-Datasets and weights are excluded from Git. Archived inputs must be restored before rerunning earlier stages; see [local data](../data/README.md). Default data and model paths are resolved from each script’s location, so they do not depend on a username or the working directory. Existing CLI path options override those defaults.
-
-## Dataset interpretation
-
-- Positive windows fully contain a recorded positive epitope. Other windows are labeled negative, but are not experimentally verified negatives.
-- BLOSUM variants inherit the original label and structural features; mutant structures are not predicted independently.
-- IDs are local to each species/class/family dataset. Join branches by dataset and identifiers, not row order. A window containing several epitopes can produce several labeled examples.
-- The historical MLP split is by row and allows shared groups and proteins across splits. It does not measure generalization to unseen proteins.
-
-The [certified D1 contract](docs/data_and_models.md#certified-d1-and-planned-d2) describes original observations, exact-primary partitioning and separate embedding catalogs. D2 augmentation remains planned.
+Historical artefact formats, the certified-D1 contract and the planned D2 are in
+[`../docs/archive/data_and_models.md`](../docs/archive/data_and_models.md).
+**D1 is closed and D2 was never built**, so that document is history, not a
+contract in force.

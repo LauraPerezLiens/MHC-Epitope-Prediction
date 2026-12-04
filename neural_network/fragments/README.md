@@ -1,7 +1,7 @@
 # Training on the fragment dataset (per-residue ProtT5)
 
 Models trained on the fragments produced by the rebuilt data pipeline
-(`data_pipeline/scripts/data_download/build_fragments.py`), using **per-residue**
+(`data_pipeline/scripts/fragments/build_fragments.py`), using **per-residue**
 ProtT5 embeddings — `(w, 1024)` — instead of the mean-pooled `(1024,)` vectors
 the historical pipeline used.
 

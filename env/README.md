@@ -15,7 +15,7 @@ ProteinUnet inference uses a separate environment to retain the SavedModel-compa
 
 ```bash
 conda env create -f env/proteinunet_env.yml
-conda run -n proteinunet_env python data_pipeline/scripts/secondary_structure_prediction/predict_secondary_structure.py --help
+conda run -n proteinunet_env python data_pipeline/scripts/secondary_structure_models/predict_secondary_structure.py --help
 ```
 
 Both `predict_secondary_structure.py` and `predict_uniref30_secondary_structure.py` use this environment. Other pipeline steps use `nap_env`. Put the model weights in `model/unet_c_ensemble/`. Keras 3 does not support loading this SavedModel with `load_model()`; see the [Keras migration guide](https://keras.io/guides/migrating_to_keras_3/).

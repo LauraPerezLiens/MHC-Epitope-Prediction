@@ -45,7 +45,7 @@ nadie haya tenido que elegir uno por frecuencia.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/apply_allele_rescue.py \\
+    $P -u data_pipeline/scripts/alleles/apply_allele_rescue.py \\
         --clean data/data_raw_full_20261126_clean \\
         --rescate reference/alleles/allele_rescue_20261201/allele_rescue.parquet \\
         --out data/data_raw_full_20261201_clean_rescatado
@@ -188,7 +188,7 @@ def main() -> int:
           f"{', '.join(sorted(desap)[:12])}")
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/apply_allele_rescue.py",
+        "generado_por": "data_pipeline/scripts/alleles/apply_allele_rescue.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "clean_origen": str(args.clean),

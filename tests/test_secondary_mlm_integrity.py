@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from data_pipeline.scripts.secondaryBERT import build_secondary_mlm_dataset as builder
+from data_pipeline.scripts.secondary_structure_models import build_secondary_mlm_dataset as builder
 
 
 class SecondaryMlmIntegrityTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class SecondaryMlmIntegrityTests(unittest.TestCase):
         logits = torch.zeros((1, 8))
         labels = torch.tensor([-100])
         self.assertTrue(torch.nn.functional.cross_entropy(logits, labels).isnan())
-        from data_pipeline.scripts.secondaryBERT import train_secondary_mlm as trainer
+        from data_pipeline.scripts.secondary_structure_models import train_secondary_mlm as trainer
         with self.assertRaisesRegex(RuntimeError, "no masked tokens"):
             trainer.require_masked_training_tokens(labels)
         trainer.require_masked_training_tokens(torch.tensor([-100, 5]))
@@ -42,7 +42,7 @@ class SecondaryMlmIntegrityTests(unittest.TestCase):
             transformers.BertTokenizer = SimpleNamespace(
                 from_pretrained=lambda _: lambda *a, **k: {"input_ids": [2, 5, 6, 7, 5, 3]})
             with patch.dict(sys.modules, {"transformers": transformers}):
-                from data_pipeline.scripts.secondaryBERT import validate_secondary_mlm as validator
+                from data_pipeline.scripts.secondary_structure_models import validate_secondary_mlm as validator
                 units = [{"rows": 1, "windows": 1}]
                 data = [torch.tensor([2] + [5] * 25 + [3])]
                 with patch.object(validator, "args", return_value=args), \

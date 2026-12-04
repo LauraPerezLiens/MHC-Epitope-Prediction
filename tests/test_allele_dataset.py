@@ -25,7 +25,7 @@ import pandas as pd
 PROJECT = Path(__file__).resolve().parents[1]
 LOADER = (PROJECT / "data_pipeline" / "scripts" / "embeddings" /
           "primary_structure" / "allele_dataset.py")
-AUGMENT = (PROJECT / "data_pipeline" / "scripts" / "data_augmentation" /
+AUGMENT = (PROJECT / "data_pipeline" / "scripts" / "fragments" /
            "augment_blosum62.py")
 W = 25
 AA = "ACDEFGHIKLMNPQRSTVWY"

@@ -1,47 +1,43 @@
-# Documentación de NAP-CNB
+# Documentación
 
-Tres documentos. Nada más.
-
-| Documento | Qué contiene |
+| Dónde | Qué contiene |
 |---|---|
-| **[PIPELINE.md](PIPELINE.md)** | Cómo se construye el dataset y cómo se ejecuta cada etapa: fuentes, ventanas, estructura secundaria, ProtT5, SecondaryBERT, D1 y particiones. Contratos, claves y comandos. |
-| **[HISTORIAL.md](HISTORIAL.md)** | Qué se ha probado y qué salió: objetivo científico, experimentos históricos con sus cifras y sus límites, por qué se rehízo todo en v2, y la deuda técnica pendiente. |
-| **[../CLAUDE.md](../CLAUDE.md)** | **El estado vigente del proyecto y las decisiones abiertas.** Tiene prioridad sobre estos dos cuando discrepen. |
+| **`CLAUDE.md`** (raíz, fuera de git) | **El estado vigente del proyecto y las decisiones abiertas.** Tiene prioridad sobre todo lo demás cuando discrepen. |
+| [**El índice de etapas**](../data_pipeline/scripts/README.md) | Cómo se construye el dataset, etapa por etapa, con los comandos. El detalle de cada script está en su propio docstring. |
+| [**`results/RESULTADOS.md`**](../results/RESULTADOS.md) | Los números de los experimentos. |
+| [`reports/audits/`](../reports/audits/README.md) | Los informes de auditoría del pipeline vigente. |
+| [`archive/`](archive/) | Documentos del pipeline retirado, conservados por procedencia. |
 
-Para los números de los experimentos: **[`results/RESULTADOS.md`](../results/RESULTADOS.md)**. Para los informes de auditoría: [`reports/audits/`](../reports/audits/README.md).
-
-## El flujo, de un vistazo
+## El flujo vigente
 
 ```mermaid
 flowchart LR
-    IEDB[IEDB y UniProt] --> R[Reconstrucción y ventanas de 25 aa]
-    R --> S[Estructura C/H/E y selección definitiva]
-    S --> V[Vistas base y D1]
-    S --> E[ProtT5 y SecondaryBERT]
-    V --> P[Splits por primaria exacta]
-    E --> L[Lector v2]
-    P --> L
-    V --> L
-    L --> N[Scaler ajustado solo con TRAIN]
-    N --> H[Selección en VALIDATION, evaluación final en TEST]
+    IEDB[IEDB mhc_export + UniProt] --> C[Export limpio: 3 filtros]
+    C --> A[Alelo literal + pseudosecuencia 34 aa]
+    A --> W[Ventanas de 25 aa, paso 1]
+    W --> S[Q3 recortada de la proteina completa]
+    S --> X[Marca de contradiccion]
+    X --> P[Particion por componente conexa]
+    P --> B[Aumento BLOSUM62, solo TRAIN]
+    X --> E[ProtT5 por residuo, sin promediar]
+    B --> E
+    E --> N[Scaler ajustado solo con TRAIN]
+    P --> N
+    N --> H[Seleccion en VALIDATION, TEST puntuado una vez]
 ```
 
-## Dónde vive cada cosa
+## Qué hay en `archive/`
 
-| Ruta | Contenido |
+| Documento | Por qué está archivado |
 |---|---|
-| `data_pipeline/scripts/` | Código por función: descarga, reconstrucción, estructura, embeddings, splits, verificación |
-| `neural_network/` | Entrenadores MLP y regresión logística |
-| `results/` | Artefactos certificados e informes. `RESULTADOS.md` resume los números |
-| `reports/audits/` | Informes de auditoría, versionados |
-| `data/` y `model/` | Datos, archivos comprimidos y pesos. Fuera de git |
-| `env/` | Entornos Conda |
-| `tests/` | Pruebas de integridad y de contrato |
+| [`PIPELINE.md`](archive/PIPELINE.md) | El pipeline v2: `data_input_nn`, el módulo `nap_cnb_v2`, las vistas D1 y D2. Retirado; el módulo y los scripts que cita ya no existen. |
+| [`data_and_models.md`](archive/data_and_models.md) | El contrato D1/D2 y el inventario de artefactos. **D1 está cerrado y D2 nunca se construyó.** |
+| [`HISTORIAL.md`](archive/HISTORIAL.md) | Los experimentos históricos con sus cifras y sus límites. |
+| [`ANALISIS_DATASETS.md`](archive/ANALISIS_DATASETS.md) | El análisis de los datasets históricos. |
 
 ## Nota sobre esta documentación
 
-El 24 de noviembre de 2026 se refundieron **14 documentos en estos 3**. Los originales —`INDICE_EVIDENCIA.md`, `mlp_experiment_history.md`, `NAP_CNB_technical_history.md`, `nap_cnb_v2_dataset_organization.md`, `NAP_CNB_pipeline_refactoring_plan.md`, `NAP_CNB_v2_training_guide.md`, `NAP_CNB_v2_BLOSUM62_D2.md`, `NAP_CNB_v2_BLOSUM62_storage.md`, `nap_cnb_v2_prott5.md`, `nap_cnb_v2_secondarybert.md`, `nap_cnb_v2_organizacion.md`, `nap_cnb_v2_reutilizacion.md`, `nap_cnb_v2_consistencia_estructural.md` y `architecture/README.md`— **están en git**, recuperables con:
-
-```sh
-git show <commit-anterior>:docs/<fichero>.md
-```
+El 24 de noviembre de 2026 se refundieron 14 documentos en tres; el 4 de
+diciembre dos de esos tres pasaron a `archive/`, porque describían el pipeline
+retirado. Todos los originales **están en git**, recuperables con
+`git show <commit>:docs/<fichero>.md`.

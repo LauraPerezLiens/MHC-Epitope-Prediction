@@ -163,7 +163,7 @@ comportamiento estricto para lo que quede sin resolver.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/build_allele_pseudosequences.py \\
+    $P -u data_pipeline/scripts/alleles/build_allele_pseudosequences.py \\
         --clean data/data_raw_full_20261201_clean_final \\
         --out reference/alleles/pseudosec_20261201_ii
 """
@@ -691,7 +691,7 @@ def main() -> int:
         escritos.append(c)
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/build_allele_pseudosequences.py",
+        "generado_por": "data_pipeline/scripts/alleles/build_allele_pseudosequences.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "fuente_censo": str(args.clean),

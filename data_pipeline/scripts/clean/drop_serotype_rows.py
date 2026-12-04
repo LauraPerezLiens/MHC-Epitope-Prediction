@@ -73,7 +73,7 @@ parar la ejecucion en curso.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/drop_serotype_rows.py \\
+    $P -u data_pipeline/scripts/clean/drop_serotype_rows.py \\
         --fragments data/fragments_w25_centrado_20261127 \\
         --pseudosec reference/alleles/pseudosec_20261201/allele_pseudosequences.parquet \\
         --splits data/splits_w25_centrado_20261127/splits.parquet \\
@@ -331,7 +331,7 @@ def main() -> int:
                                 "aumento BLOSUM62 ya generado sobre TRAIN")}
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/drop_serotype_rows.py",
+        "generado_por": "data_pipeline/scripts/clean/drop_serotype_rows.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "entrada": str(args.fragments),

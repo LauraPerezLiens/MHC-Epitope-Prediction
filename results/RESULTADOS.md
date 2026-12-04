@@ -175,7 +175,7 @@ Dos resultados que desaconsejan continuar:
 
 `nap_cnb_v2_prott5` (56 G, los 146 shards de embeddings) · `nap_cnb_v2_d1_materialized` (99 G) · `nap_cnb_v2_phase1` (1,5 G) · `nap_cnb_v2_dataset_views` (852 M) · `nap_cnb_v2_secondarybert` (273 M) · `nap_cnb_v2_blosum_preparation` (561 M) · `nap_cnb_v2_blosum_materialized` (481 M) · `nap_cnb_v2_d1_experimental` (289 M) · `nap_cnb_v2_d1_original_manifest` (189 M) · `nap_cnb_v2_phase1_structure` (26 M).
 
-**Antes de borrarlos se salvaron sus 197 informes y manifiestos** —con sus SHA-256— en [`reports/v2_artefactos/`](../reports/v2_artefactos/), 1,1 MB versionados en git. Los números de todos ellos están en las secciones 3 a 5 de este documento.
+**Antes de borrarlos se salvaron sus 197 informes y manifiestos** —con sus SHA-256— en [`reports/v2_artefactos/`](../reports/archive/v2_artefactos/), 1,1 MB versionados en git. Los números de todos ellos están en las secciones 3 a 5 de este documento.
 
 Además se liberaron **4,7 GB** de cachés de evaluación regenerables y un `secondary.partial.npy` huérfano de 5,7 GB que quedó de una ejecución interrumpida.
 

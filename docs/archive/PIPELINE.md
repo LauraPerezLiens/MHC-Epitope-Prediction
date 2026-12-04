@@ -1,8 +1,12 @@
 # PIPELINE — cómo se construye el dataset y cómo se ejecuta
 
+> **Documento archivado el 4 dic 2026.** Describe el pipeline v2 —`data_input_nn`, el modulo `nap_cnb_v2`, `prott5_v2`, las vistas D1 y D2—, que esta retirado: el modulo y los scripts que cita ya no existen en el repositorio. Se conserva porque fija la procedencia de D1.
+>
+> **La documentacion vigente del pipeline es [el indice de etapas](../../data_pipeline/scripts/README.md)**, y el estado del proyecto esta en `CLAUDE.md`.
+
 Refunde `nap_cnb_v2_dataset_organization.md`, `nap_cnb_v2_prott5.md`, `nap_cnb_v2_secondarybert.md`, `nap_cnb_v2_consistencia_estructural.md`, `NAP_CNB_v2_BLOSUM62_storage.md`, `NAP_CNB_v2_BLOSUM62_D2.md` y `nap_cnb_v2_organizacion.md`.
 
-> Para las decisiones vigentes y lo que está en revisión, **[`CLAUDE.md`](../CLAUDE.md) manda sobre este documento.** En particular, §0.6 corrige la procedencia IEDB y §0.4–0.5 cuestionan varias decisiones de diseño descritas aquí.
+> Para las decisiones vigentes y lo que está en revisión, **[`CLAUDE.md`](../../CLAUDE.md) manda sobre este documento.** En particular, §0.6 corrige la procedencia IEDB y §0.4–0.5 cuestionan varias decisiones de diseño descritas aquí.
 
 ---
 

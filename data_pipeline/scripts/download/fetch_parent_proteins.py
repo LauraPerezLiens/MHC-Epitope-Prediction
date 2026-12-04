@@ -37,7 +37,7 @@ cuadre y nadie las busque dos veces.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/fetch_parent_proteins.py \\
+    $P -u data_pipeline/scripts/download/fetch_parent_proteins.py \\
         --clean data/data_raw_full_20261124_clean \\
         --historico data/_fa/data_intermediate \\
         --out data/parent_proteins_20261125
@@ -245,7 +245,7 @@ def main() -> int:
     t.to_csv(csv_p, index=False)
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/fetch_parent_proteins.py",
+        "generado_por": "data_pipeline/scripts/download/fetch_parent_proteins.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": _git_commit(repo),
         "fuente_descarga": UNIPROT_STREAM,

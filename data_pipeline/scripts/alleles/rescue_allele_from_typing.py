@@ -64,7 +64,7 @@ aprenderia el modelo como sesgo de laboratorio: esas filas vienen de 45 `pmid`.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/data_download/rescue_allele_from_typing.py \\
+    $P -u data_pipeline/scripts/alleles/rescue_allele_from_typing.py \\
         --raw data/data_raw_full_20261126 \\
         --clean data/data_raw_full_20261126_clean \\
         --out reference/alleles/allele_rescue_20261201
@@ -323,7 +323,7 @@ def main() -> int:
         T.to_csv(p, index=False); escritos.append(p)
 
     man = {
-        "generado_por": "data_pipeline/scripts/data_download/rescue_allele_from_typing.py",
+        "generado_por": "data_pipeline/scripts/alleles/rescue_allele_from_typing.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "raw": str(args.raw), "clean": str(args.clean),
