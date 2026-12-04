@@ -116,6 +116,42 @@ least one entirely free (`CLAUDE.md` §0.0.4).
 
 ---
 
+## Reading the results: `summarize_training.py` and `summarize_test.py`
+
+`history.jsonl` and `resultado.json` are the record §19 requires, and neither
+can be read by eye. These two turn them into on-screen tables and CSV files.
+**They are kept apart on purpose**, and the reason is not tidiness: mixing the
+two partitions in one CSV is the easiest way to quote a TEST number months
+later believing it was VALIDATION's. Every row they write carries its own
+`particion` column.
+
+| Tool | Reads | Reports |
+|---|---|---|
+| `summarize_training.py` | `history.jsonl` | VALIDATION per epoch, best epoch per model by AP, breakdown by family and species of the last epoch |
+| `summarize_test.py` | `resultado.json` | TEST per arm and model, **VALIDATION against TEST** for the same model, the mean-pooling control, breakdown of one model |
+
+```bash
+P=/home/nap/miniconda3/envs/nap_env/bin/python
+$P neural_network/fragments/summarize_training.py results/w25_alelo_*
+$P neural_network/fragments/summarize_test.py results/w25_alelo_*
+$P neural_network/fragments/summarize_test.py --model mlp results/w25_alelo_*
+```
+
+Both read the model names **from the files**, so they serve the two training
+lines without an argument: `lr`/`mlp` × `residuo`/`pooled` from
+`train_fragments.py`, and `lr`/`lr_pseudo`/`mlp`/`mlp_pseudo` from
+`train_allele.py`. The mean-pooling section is only printed when a
+`residuo`/`pooled` pair is actually present, and the breakdown defaults to the
+most capable model of whichever line is being read.
+
+The second table of `summarize_test.py` is the one worth looking at first:
+**if TEST falls clearly below VALIDATION, the epoch choice had been fitted to
+VALIDATION's noise.** In the §0.19 matrix it did not — the largest deviation
+across the 40 models was −0.0135 AP — and that is what makes the 0.83 an honest
+estimate of generalisation. Neither tool chooses anything: they report.
+
+---
+
 ## `train_allele.py` — the allele in the input (the chain in use, 2 Dec 2026)
 
 Supersedes `train_fragments.py` for the current data chain: sliding windows of

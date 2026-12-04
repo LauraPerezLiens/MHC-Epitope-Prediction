@@ -43,7 +43,24 @@ from pathlib import Path
 
 import pandas as pd
 
-MODELS = ["lr_pooled", "lr_residuo", "mlp_pooled", "mlp_residuo"]
+# The model names are NOT hard-wired: they are read from `resultado.json`.
+# `train_fragments.py` writes lr/mlp x residuo/pooled, and `train_allele.py`
+# writes lr/lr_pseudo/mlp/mlp_pseudo. A fixed list would silently report an
+# empty table for the allele line, which is the chain in use.
+PREFERRED_ORDER = ["lr", "lr_pseudo", "mlp", "mlp_pseudo",
+                   "lr_pooled", "lr_residuo", "mlp_pooled", "mlp_residuo"]
+POOLING_PAIRS = (("lr", "lr_residuo", "lr_pooled"),
+                 ("mlp", "mlp_residuo", "mlp_pooled"))
+# Default for the breakdown: the most capable model of each line, not the first
+# in reading order — `lr` alone per family says little.
+BREAKDOWN_PREFERENCE = ["mlp_residuo", "mlp_pseudo", "mlp"]
+
+
+def order_models(names) -> list[str]:
+    """Known names first, in the usual reading order; the rest alphabetically."""
+    s = set(names)
+    return ([k for k in PREFERRED_ORDER if k in s]
+            + sorted(s - set(PREFERRED_ORDER)))
 
 
 def read(d: Path) -> tuple[list[dict], list[dict]]:
@@ -55,9 +72,9 @@ def read(d: Path) -> tuple[list[dict], list[dict]]:
     if not r.get("test"):
         return [], []
     agg, bd = [], []
-    for k in MODELS:
+    for k in order_models(r["test"].keys()):
         t = r["test"].get(k)
-        if not t:
+        if not isinstance(t, dict):
             continue
         v = r.get("mejor_por_modelo", {}).get(k, {}).get("validation", {})
         agg.append({
@@ -88,8 +105,10 @@ def read(d: Path) -> tuple[list[dict], list[dict]]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("dirs", nargs="+")
-    ap.add_argument("--model", default="mlp_residuo",
-                    help="model for the breakdown by family and species")
+    ap.add_argument("--model", default=None,
+                    help=("model for the breakdown by family and species. By "
+                          "default the first of those present, in the usual "
+                          "reading order, so it works for both training lines."))
     args = ap.parse_args()
 
     dirs = [Path(d) for d in args.dirs]
@@ -104,12 +123,13 @@ def main() -> int:
         return 0
     A = pd.DataFrame(agg)
     D = pd.DataFrame(bd)
+    models = order_models(A.modelo.unique())
 
     print("######## TEST per arm and model ########")
     for val, label in (("test_roc_auc", "ROC-AUC"), ("test_ap", "AP")):
         print(f"\n{label}:")
         print(A.pivot_table(index="ejecucion", columns="modelo", values=val)
-              .reindex(columns=MODELS).round(4).to_string())
+              .reindex(columns=models).round(4).to_string())
 
     print("\n######## VALIDATION against TEST ########")
     print("If TEST falls clearly below, the epoch was chosen on VALIDATION's "
@@ -120,15 +140,19 @@ def main() -> int:
                "test_roc_auc", "d_roc", "val_ap", "test_ap", "d_ap"]]
           .round(4).to_string(index=False))
 
-    print("\n######## the mean pooling control, on TEST ########")
-    print("`residuo` against `pooled`: same data, same partition, same scaler "
-          "and the same batches, so the difference isolates the effect of NOT "
-          "averaging the w positions (§0.18.1).")
     roc = A.pivot_table(index="ejecucion", columns="modelo",
                         values="test_roc_auc")
     ap_ = A.pivot_table(index="ejecucion", columns="modelo", values="test_ap")
-    for family, res, pool in (("lr", "lr_residuo", "lr_pooled"),
-                              ("mlp", "mlp_residuo", "mlp_pooled")):
+    # Only the fragments line has pooled arms. Printing the heading with no
+    # table under it, as the first version did for the allele line, reads like
+    # a control that came out empty rather than one that was never run.
+    if any(res in roc.columns and pool in roc.columns
+           for _, res, pool in POOLING_PAIRS):
+        print("\n######## the mean pooling control, on TEST ########")
+        print("`residuo` against `pooled`: same data, same partition, same "
+              "scaler and the same batches, so the difference isolates the "
+              "effect of NOT averaging the w positions (§0.18.1).")
+    for family, res, pool in POOLING_PAIRS:
         if res not in roc.columns or pool not in roc.columns:
             continue
         t = pd.DataFrame({
@@ -140,12 +164,18 @@ def main() -> int:
         print(t.round(4).to_string())
 
     if not D.empty:
-        sub = D[D.modelo == args.model]
+        present = order_models(D.modelo.unique())
+        chosen = args.model or next(
+            (k for k in BREAKDOWN_PREFERENCE if k in present), present[0])
+        sub = D[D.modelo == chosen]
+        if sub.empty:
+            print(f"\n{chosen!r} has no breakdown; present: "
+                  f"{', '.join(present)}")
         for by in ("familia", "especie"):
             s = sub[sub["por"] == by]
             if s.empty:
                 continue
-            print(f"\n######## {args.model}: TEST by {by} ########")
+            print(f"\n######## {chosen}: TEST by {by} ########")
             t = s.pivot_table(index=["grupo", "n_test", "test_prevalencia"],
                               columns="ejecucion", values="test_roc_auc")
             print(t.round(4).sort_index(

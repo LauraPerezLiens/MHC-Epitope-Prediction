@@ -9,8 +9,16 @@ leer primero. Lo que queda aquí es el detalle completo de cada una.
 Los directorios retirados contenían además los artefactos de datos —CSV, Parquet,
 JSONL y matrices— que sumaban 3,2 GB. **Esos datos no se conservaron.** Por eso los
 enlaces internos de estos informes a ficheros vecinos de su directorio original ya
-no resuelven. Los enlaces a código y documentación del repositorio sí siguen
-siendo válidos, porque la profundidad de ruta no cambió.
+no resuelven.
+
+> ⚠️ **Y desde el 27 de noviembre tampoco resuelven la mayoría de los enlaces a
+> código y a `docs/`**, al contrario de lo que decía aquí antes. El commit
+> `e7c2f2a` retiró 37 scripts de la cadena antigua, la sesión del 27 nov retiró
+> tres más con sus tests, y `docs/PIPELINE.md` y `docs/HISTORIAL.md` ya no
+> existen. **Los enlaces rotos se dejan como están a propósito:** reapuntarlos a
+> otra cosa falsearía el informe, que describe el código que de verdad se auditó
+> en su día. Para ver ese código, `git show <commit>:<ruta>`; los commits están
+> en el historial y nada se perdió.
 
 ## Etiquetas y particiones
 

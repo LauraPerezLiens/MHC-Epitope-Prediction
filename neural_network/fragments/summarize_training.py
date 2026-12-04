@@ -29,7 +29,25 @@ from pathlib import Path
 
 import pandas as pd
 
-MODELS = ["lr_residuo", "mlp_residuo", "lr_pooled", "mlp_pooled"]
+# The model names are NOT hard-wired: they are read from each `epoch_end`
+# record. `train_fragments.py` writes lr/mlp x residuo/pooled and
+# `train_allele.py` writes lr/lr_pseudo/mlp/mlp_pseudo. With a fixed list the
+# allele line did not come out empty, which would at least be visible: the
+# `.get(k, {})` below turned every absent model into a row of NaN.
+PREFERRED_ORDER = ["lr", "lr_pseudo", "mlp", "mlp_pseudo",
+                   "lr_residuo", "mlp_residuo", "lr_pooled", "mlp_pooled"]
+
+
+def order_models(names) -> list[str]:
+    """Known names first, in the usual reading order; the rest alphabetically."""
+    s = set(names)
+    return ([k for k in PREFERRED_ORDER if k in s]
+            + sorted(s - set(PREFERRED_ORDER)))
+
+
+def models_in(record: dict) -> list[str]:
+    return order_models(k for k, v in record.get("validation", {}).items()
+                        if isinstance(v, dict))
 
 
 def per_epoch(d: Path) -> pd.DataFrame:
@@ -43,8 +61,8 @@ def per_epoch(d: Path) -> pd.DataFrame:
         r = json.loads(line)
         if r.get("type") != "epoch_end":
             continue
-        for k in MODELS:
-            v = r["validation"].get(k, {})
+        for k in models_in(r):
+            v = r["validation"][k]
             rows.append({
                 "ejecucion": d.name, "particion": "VALIDATION",
                 "epoca": r["epoca"],
@@ -77,8 +95,8 @@ def breakdown(d: Path, by: str) -> pd.DataFrame:
     if last is None:
         return pd.DataFrame()
     rows = []
-    for k in MODELS:
-        for group, v in last["validation"].get(k, {}).get(f"por_{by}", {}).items():
+    for k in models_in(last):
+        for group, v in last["validation"][k].get(f"por_{by}", {}).items():
             # `particion` is written out on every row on purpose: these metrics
             # are VALIDATION's and TEST is frozen (§13.9). Without the column, a
             # stray CSV two weeks from now does not say which partition it is
@@ -115,6 +133,7 @@ def main() -> int:
                     "val_mcc", "val_recall", "val_especificidad",
                     "val_prevalencia"]].to_string(index=False))
 
+    written = []
     for by in ("familia", "especie"):
         bd = pd.concat([breakdown(d, by) for d in dirs], ignore_index=True)
         if bd.empty:
@@ -125,14 +144,19 @@ def main() -> int:
             t = sub.pivot_table(index=[by, "n_val", "val_prevalencia"],
                                 columns="modelo", values="val_roc_auc")
             print(t.round(4).sort_values("n_val", ascending=False).to_string())
-        bd.to_csv(dirs[0].parent / f"resumen_VALIDATION_por_{by}.csv", index=False)
+        q = dirs[0].parent / f"resumen_VALIDATION_por_{by}.csv"
+        bd.to_csv(q, index=False)
+        written.append(q)
 
-    ep.to_csv(dirs[0].parent / "resumen_VALIDATION_por_epoca.csv", index=False)
+    q = dirs[0].parent / "resumen_VALIDATION_por_epoca.csv"
+    ep.to_csv(q, index=False)
+    written.insert(0, q)
     print("\nALL of these metrics are VALIDATION's. TEST stays frozen and is only "
           "scored with --test, once, with the configuration already chosen (§13.9).")
-    print(f"CSV: {dirs[0].parent/'resumen_VALIDATION_por_epoca.csv'}, "
-          f"{dirs[0].parent/'resumen_VALIDATION_por_familia.csv'}, "
-          f"{dirs[0].parent/'resumen_VALIDATION_por_especie.csv'}")
+    # Only the files actually written: the first version named the three
+    # unconditionally, so a run with no breakdown pointed at a CSV that was not
+    # there, or worse at a stale one from an earlier run.
+    print("CSV: " + ", ".join(str(q) for q in written))
     return 0
 
 
