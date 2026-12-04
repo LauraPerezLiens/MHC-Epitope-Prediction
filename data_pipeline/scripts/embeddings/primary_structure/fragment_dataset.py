@@ -1,83 +1,87 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-fragment_dataset.py — Cargador de los fragmentos con sus embeddings ProtT5.
+fragment_dataset.py — Loader for the fragments and their ProtT5 embeddings.
 
-QUE PROBLEMA RESUELVE
----------------------
-Los datos quedan en tres artefactos que NO estan en el mismo orden:
+WHAT PROBLEM THIS SOLVES
+------------------------
+The data lives in three artefacts that are NOT in the same order:
 
-  fragments_wW_ss/.../fragments_ss.parquet   3.338.349 filas (ejemplos)
-  embeddings_prott5_wW/chunk_*_residues.npy  2.214.057 vectores (unicos)
-  splits_wW/splits.parquet                   la particion de cada fila
+  fragments_wW_ss/.../fragments_ss.parquet   3,338,349 rows (examples)
+  embeddings_prott5_wW/chunk_*_residues.npy  2,214,057 vectors (unique)
+  splits_wW/splits.parquet                   the partition of each row
 
-Hay menos vectores que filas porque el 34 % de los fragmentos se repiten entre
-familias y se embebieron una sola vez. Y estan ordenados alfabeticamente por
-secuencia, no en el orden de las filas. `index.parquet` es la traduccion:
-secuencia -> (chunk, fila dentro del chunk).
+There are fewer vectors than rows because 34 % of the fragments repeat across
+families and were embedded once. And they are sorted alphabetically by
+sequence, not in row order. `index.parquet` is the translation:
+sequence -> (chunk, row within the chunk).
 
-MODOS DE FEATURES
------------------
-  `primary`            (w, 1024)  solo ProtT5
-  `primary_secondary`  (w, 1027)  ProtT5 + 3 canales one-hot de C/H/E
-  `primary_sbert`      (w, 1792)  ProtT5 + SecondaryBERT por residuo
-  `sbert`              (w,  768)  solo SecondaryBERT
-  `secondary`          (w,    3)  solo el one-hot de C/H/E
+Note on naming: the parquet column names stay in Spanish (`familia`,
+`fragmento`, `ventana`, `fila`, ...) on purpose. They name data already written
+to disk by the generators, so renaming them here would only desynchronise the
+code from the files.
 
-El orden de concatenacion —ProtT5, one-hot, SecondaryBERT— es un contrato: el
-scaler estandariza las primeras 1024 columnas y deja el resto, asi que
-cambiarlo desalinearia las estadisticas.
+FEATURE MODES
+-------------
+  `primary`            (w, 1024)  ProtT5 only
+  `primary_secondary`  (w, 1027)  ProtT5 + 3 one-hot channels of C/H/E
+  `primary_sbert`      (w, 1792)  ProtT5 + per-residue SecondaryBERT
+  `sbert`              (w,  768)  SecondaryBERT only
+  `secondary`          (w,    3)  the C/H/E one-hot only
 
-Los tres canales one-hot son la forma barata de probar si la estructura
-secundaria aporta. **Y los brazos con SecondaryBERT son los que cierran la
-pregunta**, porque al one-hot se le puede objetar que 3 canales sobre 21.507
-features se ahogan: `w x 768` = 16.128 features iguala el peso de las dos
-modalidades en la entrada. Lo que NO hacen es aportar informacion nueva: la
-entrada de SecondaryBERT es exactamente la cadena de C/H/E, que el one-hot ya
-codifica sin perdida, de modo que lo que se mide es si una recodificacion
-preentrenada ayuda. Es el resultado negativo que §0.5.6 propone publicar, y asi
-queda medido por los dos lados.
+The concatenation order —ProtT5, one-hot, SecondaryBERT— is a contract: the
+scaler standardises the first 1024 columns and leaves the rest, so changing it
+would misalign the statistics.
 
-> **Las filas sin estructura secundaria se descartan SIEMPRE, tambien en el modo
-> `primary`.** Son 5.246 de 3.338.349 (0,157 %). Descartarlas en los dos modos
-> es lo que hace que la comparacion sea limpia: los dos brazos ven exactamente
-> las mismas filas, y la unica diferencia son los 3 canales. Con
-> `--permitir-sin-ss` se conservan en modo `primary`, pero entonces los brazos
-> dejan de ser comparables fila a fila.
+The three one-hot channels are the cheap way of testing whether secondary
+structure contributes. **And the SecondaryBERT arms are the ones that close the
+question**, because the one-hot arm can be objected to on the grounds that 3
+channels among 21,507 features drown: `w x 768` = 16,128 features matches the
+weight of the two modalities in the input. What they do NOT do is add new
+information: SecondaryBERT's input is exactly the C/H/E string that the one-hot
+already encodes without loss, so what gets measured is whether a pre-trained
+recoding helps. It is the negative result that CLAUDE.md §0.5.6 proposes to
+publish, and this way it is measured from both sides.
 
-EL BARAJADO, Y POR QUE NO ES FILA A FILA
-----------------------------------------
-Los embeddings pesan ~100 GB por ventana en 142 ficheros, y `/data` es ZFS con
-161 GB de RAM disponible: no cabe todo en cache. Barajar fila a fila obligaria a
-una lectura aleatoria de 43 KB por ejemplo, repartida entre los 142 ficheros.
+> **Rows without secondary structure are ALWAYS dropped, in `primary` mode
+> too.** They are 5,246 of 3,338,349 (0.157 %). Dropping them in both modes is
+> what makes the comparison clean: both arms see exactly the same rows and the
+> only difference is the 3 channels. `--allow-missing-ss` keeps them in
+> `primary` mode, but then the arms stop being comparable row by row.
 
-Pero barajar por bloques de un solo chunk tiene un problema propio que es facil
-pasar por alto: **las secuencias se escribieron ordenadas alfabeticamente**, de
-modo que un chunk contiene fragmentos que empiezan todos por el mismo prefijo.
-Un lote sacado de un chunk estaria fuertemente correlacionado.
+THE SHUFFLING, AND WHY IT IS NOT ROW BY ROW
+-------------------------------------------
+The embeddings weigh ~100 GB per window in 142 files, and `/data` is ZFS with
+161 GB of RAM available: it does not all fit in cache. Shuffling row by row
+would force a random read of 43 KB per example, spread over the 142 files.
 
-La solucion que se usa aqui es una **ventana de varios chunks**: se abren `M`
-chunks a la vez (por omision 16, unos 13 GB), se barajan juntas todas sus filas
-y se sirven lotes; luego se pasa a los siguientes `M`. Y la agrupacion de que
-chunks van juntos **se rebaraja en cada epoca**, de modo que dos filas no caen
-siempre en la misma ventana. Con 142 chunks y M=16 cada lote mezcla 16
-vecindarios alfabeticos distintos.
+But shuffling in blocks of a single chunk has a problem of its own that is easy
+to miss: **the sequences were written sorted alphabetically**, so one chunk
+holds fragments that all start with the same prefix. A batch drawn from a single
+chunk would be strongly correlated.
 
-Con `--mmap-aleatorio` se usa acceso aleatorio puro por memoria mapeada, que
-baraja perfecto pero depende de la cache del sistema de ficheros. Esta ahi para
-poder comparar las dos estrategias.
+The solution used here is a **window of several chunks**: `M` chunks are opened
+at a time (16 by default, some 13 GB), all their rows are shuffled together and
+served as batches; then it moves on to the next `M`. And which chunks go
+together **is reshuffled every epoch**, so two rows do not always land in the
+same window. With 142 chunks and M=16 each batch mixes 16 different alphabetic
+neighbourhoods.
 
-VERIFICACION
+With `--random-mmap` pure random access by memory map is used, which shuffles
+perfectly but depends on the filesystem cache. It is there so the two strategies
+can be compared.
+
+VERIFICATION
 ------------
-`--selftest` comprueba la correspondencia vector-secuencia sin necesidad del
-modelo: cada chunk trae su `chunk_*_seq.txt` con las secuencias en el orden en
-que se escribieron las filas del `.npy`, asi que basta comprobar que la linea
-`r` de ese fichero es exactamente la secuencia de la fila. Es la comprobacion
-decisiva: si la traduccion estuviera mal, el entrenamiento aprenderia de
-vectores que no corresponden a sus etiquetas, y ningun resultado lo delataria.
+`--selftest` checks the vector-sequence correspondence without needing the
+model: each chunk carries its `chunk_*_seq.txt` with the sequences in the order
+the rows of the `.npy` were written, so it is enough to check that line `r` of
+that file is exactly the sequence of the row. It is the decisive check: if the
+translation were wrong, training would learn from vectors that do not match
+their labels, and no result would give it away.
 
-USO
----
+USAGE
+-----
     from fragment_dataset import FragmentDataset
 
     ds = FragmentDataset(
@@ -86,12 +90,12 @@ USO
         splits="data/splits_w21/splits.parquet",
         split="train",
         features="primary_secondary",
-        excluir_contradictorios=True,
+        exclude_contradictory=True,
     )
-    for X, y in ds.batches(batch_size=512, shuffle=True, seed=0):
-        ...                      # X: (B, w, 1027) float32 ; y: (B,) float32
+    for batch in ds.batches(batch_size=512, shuffle=True, seed=0):
+        ...                      # dict of pieces; see `batches`
 
-    # comprobacion de integridad, sin GPU:
+    # integrity check, no GPU needed:
     #   P=/home/nap/miniconda3/envs/nap_env/bin/python
     #   $P -u data_pipeline/scripts/embeddings/primary_structure/fragment_dataset.py \\
     #       --fragments data/fragments_w21_ss --embeddings data/embeddings_prott5_w21 \\
@@ -109,16 +113,16 @@ import pandas as pd
 
 Q3 = "CHE"
 Q3_IDX = {c: i for i, c in enumerate(Q3)}
-# 255 es "letra desconocida": no coincide con ningun indice, de modo que su
-# vector one-hot queda a cero sin necesidad de una rama aparte.
+# 255 is "unknown letter": it matches no index, so its one-hot vector stays at
+# zero without needing a separate branch.
 _LUT_Q3 = np.full(256, 255, dtype=np.uint8)
 for _i, _c in enumerate(Q3):
     _LUT_Q3[ord(_c)] = _i
 _ARANGE3 = np.arange(3, dtype=np.uint8)
 
-# Modalidades de entrada: (usa ProtT5, usa one-hot C/H/E, usa SecondaryBERT).
-# La dimension por residuo se deduce de aqui, no se escribe a mano.
-MODALIDADES = {
+# Input modalities: (uses ProtT5, uses C/H/E one-hot, uses SecondaryBERT).
+# The per-residue dimension is derived from here, never written by hand.
+MODALITIES = {
     "primary":           (True,  False, False),
     "primary_secondary": (True,  True,  False),
     "primary_sbert":     (True,  False, True),
@@ -129,7 +133,7 @@ DIM_PROTT5, DIM_SBERT = 1024, 768
 
 
 class FragmentDataset:
-    """Fragmentos de una particion, con sus embeddings y su estructura."""
+    """Fragments of one partition, with their embeddings and their structure."""
 
     def __init__(
         self,
@@ -138,331 +142,331 @@ class FragmentDataset:
         splits: str | Path,
         split: str = "train",
         features: str = "primary",
-        excluir_contradictorios: bool = False,
-        familias: list[str] | None = None,
-        especies: list[str] | None = None,
-        permitir_sin_ss: bool = False,
-        solo_chunks_presentes: bool = False,
+        exclude_contradictory: bool = False,
+        families: list[str] | None = None,
+        species: list[str] | None = None,
+        allow_missing_ss: bool = False,
+        only_present_chunks: bool = False,
         embeddings_sbert: str | Path | None = None,
-        sbert_precargado: np.ndarray | None = None,
+        preloaded_sbert: np.ndarray | None = None,
         verbose: bool = True,
     ) -> None:
-        if features not in MODALIDADES:
-            raise ValueError(f"features desconocido: {features!r}; "
-                             f"hay {sorted(MODALIDADES)}")
+        if features not in MODALITIES:
+            raise ValueError(f"unknown features: {features!r}; "
+                             f"available: {sorted(MODALITIES)}")
         self.features = features
-        self.usa_prott5, self.usa_onehot, self.usa_sbert = MODALIDADES[features]
-        if self.usa_sbert and embeddings_sbert is None:
-            raise ValueError(f"features={features!r} necesita embeddings_sbert")
+        self.uses_prott5, self.uses_onehot, self.uses_sbert = MODALITIES[features]
+        if self.uses_sbert and embeddings_sbert is None:
+            raise ValueError(f"features={features!r} needs embeddings_sbert")
         self.emb_dir = Path(embeddings)
         self.sbert_dir = Path(embeddings_sbert) if embeddings_sbert else None
 
         cols = ["familia", "especie", "clase", "fragmento", "secondary_structure",
                 "label", "alelo", "accession", "pmid", "ss_status",
                 "contradictorio", "ventana"]
-        partes = []
+        parts = []
         for f in sorted(Path(fragments).rglob("fragments_ss.parquet")):
-            partes.append(pd.read_parquet(f, columns=cols))
-        if not partes:
-            raise SystemExit(f"sin fragments_ss.parquet bajo {fragments}")
-        D = pd.concat(partes, ignore_index=True)
+            parts.append(pd.read_parquet(f, columns=cols))
+        if not parts:
+            raise SystemExit(f"no fragments_ss.parquet under {fragments}")
+        D = pd.concat(parts, ignore_index=True)
         self.w = int(D.ventana.iloc[0])
         n0 = len(D)
 
         sp = pd.read_parquet(splits, columns=["fragmento", "accession", "split"])
-        # La particion es por (fragmento, proteina): la misma secuencia puede
-        # estar en varias familias, pero por construccion siempre en la misma
-        # particion, asi que la union es consistente.
+        # The partition is by (fragment, protein): the same sequence may be in
+        # several families, but by construction always in the same partition, so
+        # the join is consistent.
         sp = sp.drop_duplicates(["fragmento", "accession"])
         D = D.merge(sp, on=["fragmento", "accession"], how="left")
-        sin_split = int(D.split.isna().sum())
-        if sin_split:
-            raise SystemExit(f"ABORTADO: {sin_split:,} filas sin particion asignada")
+        no_split = int(D.split.isna().sum())
+        if no_split:
+            raise SystemExit(f"ABORTED: {no_split:,} rows with no partition assigned")
 
-        pasos = [("particion " + split, D.split == split)]
-        if not permitir_sin_ss or self.usa_onehot or self.usa_sbert:
-            pasos.append(("con estructura secundaria", D.ss_status == "ok"))
-        if excluir_contradictorios:
-            pasos.append(("sin contradiccion", ~D.contradictorio))
-        if familias:
-            pasos.append(("familias elegidas", D.familia.isin(familias)))
-        if especies:
-            pasos.append(("especies elegidas", D.especie.isin(especies)))
-        for nombre, m in pasos:
-            antes = len(D)
+        steps = [("partition " + split, D.split == split)]
+        if not allow_missing_ss or self.uses_onehot or self.uses_sbert:
+            steps.append(("with secondary structure", D.ss_status == "ok"))
+        if exclude_contradictory:
+            steps.append(("without contradiction", ~D.contradictorio))
+        if families:
+            steps.append(("chosen families", D.familia.isin(families)))
+        if species:
+            steps.append(("chosen species", D.especie.isin(species)))
+        for name, m in steps:
+            before = len(D)
             D = D[m.reindex(D.index, fill_value=False)]
             if verbose:
-                print(f"  {nombre:28s} {antes:9,} -> {len(D):9,}")
+                print(f"  {name:28s} {before:9,} -> {len(D):9,}")
         if not len(D):
-            raise SystemExit("ABORTADO: no queda ninguna fila tras los filtros")
+            raise SystemExit("ABORTED: no row survives the filters")
 
-        if self.usa_prott5:
+        if self.uses_prott5:
             idx = pd.read_parquet(self.emb_dir / "index.parquet")
             D = D.merge(idx, on="fragmento", how="left")
-            huerfanas = int(D.chunk.isna().sum())
-            if huerfanas:
+            orphans = int(D.chunk.isna().sum())
+            if orphans:
                 raise SystemExit(
-                    f"ABORTADO: {huerfanas:,} filas cuyo fragmento no esta en los "
-                    f"embeddings. El index.parquet no corresponde a estos "
-                    f"fragmentos.")
+                    f"ABORTED: {orphans:,} rows whose fragment is not in the "
+                    f"embeddings. The index.parquet does not correspond to "
+                    f"these fragments.")
             D["chunk"] = D.chunk.astype("int32")
             D["fila"] = D.fila.astype("int32")
 
-        self.tabla = D.reset_index(drop=True)
-        self.chunks = sorted(self.tabla.chunk.unique()) if self.usa_prott5 else []
+        self.table = D.reset_index(drop=True)
+        self.chunks = sorted(self.table.chunk.unique()) if self.uses_prott5 else []
         self.dtype = np.dtype(np.float32)
-        self.devolver_indices = False
+        self.return_indices = False
         self.sbert = None
 
-        # Que los embeddings de los chunks implicados existan de verdad. Sin
-        # esto el fallo aparece a mitad de la primera epoca, con un
-        # FileNotFoundError opaco.
-        if solo_chunks_presentes and self.usa_prott5:
-            # Solo para validar la logica mientras la generacion esta a medias.
-            hay = {c for c in self.chunks
-                   if (self.emb_dir / f"chunk_{c:06d}_residues.npy").exists()}
-            self.tabla = self.tabla[self.tabla.chunk.isin(hay)].reset_index(drop=True)
-            self.chunks = sorted(self.tabla.chunk.unique())
+        # That the embeddings of the chunks involved really exist. Without this
+        # the failure shows up halfway through the first epoch, as an opaque
+        # FileNotFoundError.
+        if only_present_chunks and self.uses_prott5:
+            # Only to validate the logic while generation is half done.
+            have = {c for c in self.chunks
+                    if (self.emb_dir / f"chunk_{c:06d}_residues.npy").exists()}
+            self.table = self.table[self.table.chunk.isin(have)].reset_index(drop=True)
+            self.chunks = sorted(self.table.chunk.unique())
             if verbose:
-                print(f"  (solo chunks presentes: {len(self.chunks)} chunks, "
-                      f"{len(self.tabla):,} ejemplos)")
-        faltan = [c for c in self.chunks
-                  if not (self.emb_dir / f"chunk_{c:06d}_residues.npy").exists()]
-        if faltan:
+                print(f"  (only present chunks: {len(self.chunks)} chunks, "
+                      f"{len(self.table):,} examples)")
+        missing = [c for c in self.chunks
+                   if not (self.emb_dir / f"chunk_{c:06d}_residues.npy").exists()]
+        if missing:
             raise SystemExit(
-                f"ABORTADO: faltan los embeddings de {len(faltan)} de "
-                f"{len(self.chunks)} chunks implicados (p. ej. "
-                f"{faltan[:5]}). Si la generacion sigue en marcha, espera a "
-                f"que termine.")
+                f"ABORTED: the embeddings of {len(missing)} of "
+                f"{len(self.chunks)} chunks involved are missing (e.g. "
+                f"{missing[:5]}). If generation is still running, wait for it "
+                f"to finish.")
 
-        if self.usa_sbert:
-            self._carga_sbert(verbose, sbert_precargado)
+        if self.uses_sbert:
+            self._load_sbert(verbose, preloaded_sbert)
         self._arrays(verbose)
         if verbose:
-            print(f"  -> {len(self.tabla):,} ejemplos de {n0:,} | "
-                  f"prevalencia {100*self.tabla.label.mean():.2f} % | "
-                  f"ventana {self.w} | chunks implicados {len(self.chunks)}")
+            print(f"  -> {len(self.table):,} examples out of {n0:,} | "
+                  f"prevalence {100*self.table.label.mean():.2f} % | "
+                  f"window {self.w} | chunks involved {len(self.chunks)}")
 
     def _arrays(self, verbose: bool) -> None:
-        """Pasa a numpy lo que usa el bucle caliente y suelta el resto.
+        """Moves what the hot loop uses to numpy and drops the rest.
 
-        `tabla.iloc[idx]` sobre 2,5 M filas con columnas de objeto no es gratis,
-        y se hace una vez por lote. Aqui se extraen de una vez los vectores que
-        el bucle necesita —etiqueta, chunk, fila, fila de SecondaryBERT y los
-        indices Q3— y la tabla se queda solo para las metricas por familia, que
-        se resuelven por indice y fuera del bucle.
+        `table.iloc[idx]` over 2.5 M rows with object columns is not free, and
+        it happens once per batch. Here the vectors the loop needs —label,
+        chunk, row, SecondaryBERT row and the Q3 indices— are extracted once,
+        and the table is kept only for the per-family metrics, which are
+        resolved by index and outside the loop.
 
-        Los indices Q3 se precalculan como `(N, w)` uint8: son 52 MB para 2,5 M
-        filas y ahorran concatenar las cadenas en cada lote. Ademas, enviar
-        `(B, w)` uint8 a la GPU en lugar de `(B, w, 3)` fp16 es 6 veces menos
-        que mover, y el one-hot se construye alli.
+        The Q3 indices are precomputed as `(N, w)` uint8: 52 MB for 2.5 M rows,
+        and they save concatenating the strings on every batch. Besides, sending
+        `(B, w)` uint8 to the GPU instead of `(B, w, 3)` fp16 is 6 times less to
+        move, and the one-hot is built there.
         """
-        self._label = self.tabla.label.to_numpy(dtype=np.float32)
-        self._chunk = (self.tabla.chunk.to_numpy(dtype=np.int32)
-                       if self.usa_prott5 else None)
-        self._fila = (self.tabla.fila.to_numpy(dtype=np.int32)
-                      if self.usa_prott5 else None)
-        self._fsb = (self.tabla.fila_sbert.to_numpy(dtype=np.int64)
-                     if self.usa_sbert else None)
+        self._label = self.table.label.to_numpy(dtype=np.float32)
+        self._chunk = (self.table.chunk.to_numpy(dtype=np.int32)
+                       if self.uses_prott5 else None)
+        self._row = (self.table.fila.to_numpy(dtype=np.int32)
+                     if self.uses_prott5 else None)
+        self._srow = (self.table.sbert_row.to_numpy(dtype=np.int64)
+                      if self.uses_sbert else None)
         self._q3 = None
-        if self.usa_onehot:
-            bruto = "".join(self.tabla.secondary_structure.values)
-            self._q3 = _LUT_Q3[np.frombuffer(bruto.encode("ascii"),
+        if self.uses_onehot:
+            raw = "".join(self.table.secondary_structure.values)
+            self._q3 = _LUT_Q3[np.frombuffer(raw.encode("ascii"),
                                              dtype=np.uint8)
-                               ].reshape(len(self.tabla), self.w).copy()
-        # Columnas que ya no hacen falta. `fragmento` y `secondary_structure` se
-        # conservan porque el selftest comprueba con ellas la correspondencia
-        # vector-secuencia, que es la verificacion que no se puede perder.
-        sobran = [c for c in ("alelo", "ss_status", "contradictorio", "ventana",
-                              "split", "pmid") if c in self.tabla.columns]
-        self.tabla = self.tabla.drop(columns=sobran)
+                               ].reshape(len(self.table), self.w).copy()
+        # Columns no longer needed. `fragmento` and `secondary_structure` are
+        # kept because the selftest uses them to check the vector-sequence
+        # correspondence, which is the verification that cannot be lost.
+        spare = [c for c in ("alelo", "ss_status", "contradictorio", "ventana",
+                             "split", "pmid") if c in self.table.columns]
+        self.table = self.table.drop(columns=spare)
         for c in ("familia", "especie", "clase"):
-            if c in self.tabla.columns:
-                self.tabla[c] = self.tabla[c].astype("category")
+            if c in self.table.columns:
+                self.table[c] = self.table[c].astype("category")
         if verbose:
-            mb = self.tabla.memory_usage(deep=True).sum() / 1e6
-            print(f"  tabla en memoria {mb:,.0f} MB "
-                  f"(se han soltado {len(sobran)} columnas)")
+            mb = self.table.memory_usage(deep=True).sum() / 1e6
+            print(f"  table in memory {mb:,.0f} MB "
+                  f"({len(spare)} columns dropped)")
 
     # ------------------------------------------------------------ SecondaryBERT
-    def _carga_sbert(self, verbose: bool,
-                     precargado: np.ndarray | None = None) -> None:
-        """Carga TODO SecondaryBERT en RAM y guarda la fila de cada ejemplo.
+    def _load_sbert(self, verbose: bool,
+                    preloaded: np.ndarray | None = None) -> None:
+        """Loads ALL of SecondaryBERT into RAM and keeps each example's row.
 
-        Caben de sobra y eso simplifica el resto: los embeddings estan
-        deduplicados por **cadena Q3**, no por fragmento —257.691 cadenas unicas
-        para 2.210.409 fragmentos en w21, el 11,7 %—, asi que son 8,3 GB en w21
-        y 16,6 en w25. Con el tensor entero en memoria no hay que coordinar dos
-        particiones de chunks distintas: la del indice de ProtT5 y la de este.
+        It fits comfortably and that simplifies the rest: the embeddings are
+        deduplicated by **Q3 string**, not by fragment —257,691 unique strings
+        for 2,210,409 fragments in w21, 11.7 %—, so they are 8.3 GB in w21 and
+        16.6 in w25. With the whole tensor in memory there is no need to
+        coordinate two different chunk partitions: ProtT5's index and this one.
         """
         idx = pd.read_parquet(self.sbert_dir / "index.parquet")
-        tam = int(idx.fila.max()) + 1 if len(idx) else 0
-        # Fila global = chunk * tamano_de_chunk + fila. El tamano se deduce del
-        # propio indice para no tener que pasarlo como parametro.
-        self._sbert_tam = tam
-        idx["fila_sbert"] = (idx.chunk.astype("int64") * tam
-                             + idx.fila.astype("int64"))
-        D = self.tabla.merge(idx[["secondary_structure", "fila_sbert"]],
+        size = int(idx.fila.max()) + 1 if len(idx) else 0
+        # Global row = chunk * chunk_size + row. The size is derived from the
+        # index itself so it need not be passed as a parameter.
+        self._sbert_size = size
+        idx["sbert_row"] = (idx.chunk.astype("int64") * size
+                            + idx.fila.astype("int64"))
+        D = self.table.merge(idx[["secondary_structure", "sbert_row"]],
                              on="secondary_structure", how="left")
-        huerfanas = int(D.fila_sbert.isna().sum())
-        if huerfanas:
+        orphans = int(D.sbert_row.isna().sum())
+        if orphans:
             raise SystemExit(
-                f"ABORTADO: {huerfanas:,} filas cuya cadena Q3 no esta en los "
-                f"embeddings de SecondaryBERT. El index.parquet no corresponde "
-                f"a estos fragmentos.")
-        self.tabla = D
-        self.tabla["fila_sbert"] = self.tabla.fila_sbert.astype("int64")
+                f"ABORTED: {orphans:,} rows whose Q3 string is not in the "
+                f"SecondaryBERT embeddings. The index.parquet does not "
+                f"correspond to these fragments.")
+        self.table = D
+        self.table["sbert_row"] = self.table.sbert_row.astype("int64")
 
-        if precargado is not None:
-            # El tensor se comparte entre TRAIN, VALIDATION y TEST del mismo
-            # proceso: son los MISMOS vectores, indexados por cadena Q3, y una
-            # copia por particion triplicaria la memoria sin ganar nada.
-            self.sbert = precargado
+        if preloaded is not None:
+            # The tensor is shared between TRAIN, VALIDATION and TEST of the
+            # same process: they are the SAME vectors, indexed by Q3 string, and
+            # one copy per partition would triple the memory for nothing.
+            self.sbert = preloaded
         else:
-            partes = []
+            parts = []
             for f in sorted(self.sbert_dir.glob("chunk_*_residues.npy")):
-                partes.append(np.load(f))
-            if not partes:
-                raise SystemExit(f"sin chunk_*_residues.npy en {self.sbert_dir}")
-            self.sbert = np.concatenate(partes, axis=0)
-            del partes
+                parts.append(np.load(f))
+            if not parts:
+                raise SystemExit(f"no chunk_*_residues.npy in {self.sbert_dir}")
+            self.sbert = np.concatenate(parts, axis=0)
+            del parts
         if self.sbert.shape[1] != self.w or self.sbert.shape[2] != DIM_SBERT:
             raise SystemExit(
-                f"ABORTADO: SecondaryBERT tiene forma {self.sbert.shape}, se "
-                f"esperaba (N, {self.w}, {DIM_SBERT})")
-        tope = int(self.tabla.fila_sbert.max())
-        if tope >= self.sbert.shape[0]:
+                f"ABORTED: SecondaryBERT has shape {self.sbert.shape}, "
+                f"expected (N, {self.w}, {DIM_SBERT})")
+        top = int(self.table.sbert_row.max())
+        if top >= self.sbert.shape[0]:
             raise SystemExit(
-                f"ABORTADO: el indice apunta a la fila {tope:,} y solo hay "
-                f"{self.sbert.shape[0]:,} vectores de SecondaryBERT")
+                f"ABORTED: the index points at row {top:,} and there are only "
+                f"{self.sbert.shape[0]:,} SecondaryBERT vectors")
         if verbose:
-            print(f"  SecondaryBERT en RAM: {self.sbert.shape} "
+            print(f"  SecondaryBERT in RAM: {self.sbert.shape} "
                   f"{self.sbert.dtype} = {self.sbert.nbytes/1e9:.1f} GB | "
-                  f"cadenas Q3 distintas en esta particion "
-                  f"{self.tabla.fila_sbert.nunique():,}")
+                  f"distinct Q3 strings in this partition "
+                  f"{self.table.sbert_row.nunique():,}")
 
-    # ---------------------------------------------------------------- utilidades
+    # ----------------------------------------------------------------- helpers
     def __len__(self) -> int:
-        return len(self.tabla)
+        return len(self.table)
 
     @property
     def dim(self) -> int:
-        return (DIM_PROTT5 * self.usa_prott5 + 3 * self.usa_onehot
-                + DIM_SBERT * self.usa_sbert)
+        return (DIM_PROTT5 * self.uses_prott5 + 3 * self.uses_onehot
+                + DIM_SBERT * self.uses_sbert)
 
-    def _onehot(self, cadenas: pd.Series, dtype=np.float32) -> np.ndarray:
-        """(n, w, 3) one-hot de C/H/E. Una letra desconocida deja el vector a 0.
+    def _onehot(self, strings: pd.Series, dtype=np.float32) -> np.ndarray:
+        """(n, w, 3) one-hot of C/H/E. An unknown letter leaves the vector at 0.
 
-        Vectorizado: las cadenas se concatenan y se leen como bytes, una tabla
-        de 256 entradas traduce la letra a indice y el one-hot sale por
-        comparacion con difusion. La version con dos bucles de Python costaba el
-        39 % del tiempo de epoca del brazo `primary_secondary` (medido: 2.789
-        ej/s frente a 4.571 del brazo `primary`, con los mismos datos).
+        Vectorised: the strings are concatenated and read as bytes, a 256-entry
+        table translates the letter into an index and the one-hot comes out by
+        broadcast comparison. The version with two Python loops cost 39 % of the
+        epoch time of the `primary_secondary` arm (measured: 2,789 ex/s against
+        4,571 for the `primary` arm, on the same data).
         """
-        n = len(cadenas)
-        bruto = "".join(cadenas.values)
-        if len(bruto) != n * self.w:
+        n = len(strings)
+        raw = "".join(strings.values)
+        if len(raw) != n * self.w:
             raise SystemExit(
-                f"ABORTADO: alguna estructura no mide {self.w}; "
-                f"{len(bruto)} caracteres para {n} filas")
-        k = _LUT_Q3[np.frombuffer(bruto.encode("ascii"), dtype=np.uint8)]
+                f"ABORTED: some structure is not {self.w} long; "
+                f"{len(raw)} characters for {n} rows")
+        k = _LUT_Q3[np.frombuffer(raw.encode("ascii"), dtype=np.uint8)]
         return (k.reshape(n, self.w, 1) == _ARANGE3).astype(dtype)
 
     def _residues(self, c: int) -> np.ndarray:
         return np.load(self.emb_dir / f"chunk_{c:06d}_residues.npy", mmap_mode="r")
 
-    def _arma(self, idx: np.ndarray, mm: dict | None = None) -> dict:
-        """Monta el lote y lo entrega POR PIEZAS, sin concatenar en CPU.
+    def _batch(self, idx: np.ndarray, mm: dict | None = None) -> dict:
+        """Assembles the batch and delivers it IN PIECES, without concatenating on CPU.
 
-        Devuelve un diccionario con `prott5` (B, w, 1024) fp16, `q3` (B, w)
-        uint8 y `sbert` (B, w, 768) fp16, segun la modalidad, mas `y` y, si se
-        pidio, `idx`.
+        Returns a dictionary with `prott5` (B, w, 1024) fp16, `q3` (B, w) uint8
+        and `sbert` (B, w, 768) fp16, according to the modality, plus `y` and,
+        if asked for, `idx`.
 
-        **Concatenar en CPU era el cuello de botella.** Juntar ProtT5 con
-        SecondaryBERT en un `(B, w, 1792)` son 154 MB de memcpy por lote, y con
-        el one-hot 88 MB, puro trabajo de CPU que no aporta nada: la GPU
-        concatena eso en microsegundos. El `q3` viaja como indice uint8 —43 KB
-        por lote en lugar de 258 KB— y el one-hot se construye en la GPU.
+        **Concatenating on CPU was the bottleneck.** Joining ProtT5 with
+        SecondaryBERT into a `(B, w, 1792)` is 154 MB of memcpy per batch, and
+        88 MB with the one-hot: pure CPU work that adds nothing, because the GPU
+        concatenates that in microseconds. The `q3` travels as a uint8 index —43
+        KB per batch instead of 258 KB— and the one-hot is built on the GPU.
 
-        El orden de concatenacion que el entrenamiento debe respetar es
-        **ProtT5, one-hot, SecondaryBERT**, y es un contrato: el scaler
-        estandariza las primeras 1024 columnas y deja el resto.
+        The concatenation order training must respect is **ProtT5, one-hot,
+        SecondaryBERT**, and it is a contract: the scaler standardises the first
+        1024 columns and leaves the rest.
         """
-        lote: dict = {"y": self._label[idx]}
-        if self.usa_prott5:
+        batch: dict = {"y": self._label[idx]}
+        if self.uses_prott5:
             n = len(idx)
             pt = np.empty((n, self.w, DIM_PROTT5), dtype=np.float16)
-            ch, fi = self._chunk[idx], self._fila[idx]
+            ch, ro = self._chunk[idx], self._row[idx]
             for c in np.unique(ch):
                 m = np.flatnonzero(ch == c)
-                r = fi[m]
-                # Ordenar las filas antes de leerlas convierte una recogida
-                # dispersa en un barrido casi secuencial del chunk; el destino
-                # se reordena en consecuencia, de modo que el barajado del lote
-                # se mantiene intacto.
+                r = ro[m]
+                # Sorting the rows before reading them turns a scattered gather
+                # into a nearly sequential sweep of the chunk; the destination is
+                # reordered to match, so the batch's shuffling stays intact.
                 o = np.argsort(r, kind="stable")
                 pt[m[o]] = mm[int(c)][r[o]]
-            lote["prott5"] = pt
-        if self.usa_onehot:
-            lote["q3"] = self._q3[idx]
-        if self.usa_sbert:
-            lote["sbert"] = self.sbert[self._fsb[idx]]
-        if self.devolver_indices:
-            lote["idx"] = idx
-        return lote
+            batch["prott5"] = pt
+        if self.uses_onehot:
+            batch["q3"] = self._q3[idx]
+        if self.uses_sbert:
+            batch["sbert"] = self.sbert[self._srow[idx]]
+        if self.return_indices:
+            batch["idx"] = idx
+        return batch
 
-    # ------------------------------------------------------------------- lotes
+    # ------------------------------------------------------------------ batches
     def batches(self, batch_size: int = 512, shuffle: bool = True,
-                seed: int = 0, chunks_en_memoria: int = 16,
-                mmap_aleatorio: bool = False, indices: bool = False,
+                seed: int = 0, chunks_in_memory: int = 16,
+                random_mmap: bool = False, indices: bool = False,
                 frac_pos: float | None = None):
-        """Itera lotes como **diccionario de piezas**, no como un tensor unico.
+        """Iterates batches as a **dictionary of pieces**, not as a single tensor.
 
-        Claves posibles: `prott5` (B, w, 1024) fp16, `q3` (B, w) uint8, `sbert`
-        (B, w, 768) fp16, `y` (B,) float32 y, con `indices=True`, `idx` con los
-        indices de `self.tabla` para desglosar las metricas por familia.
+        Possible keys: `prott5` (B, w, 1024) fp16, `q3` (B, w) uint8, `sbert`
+        (B, w, 768) fp16, `y` (B,) float32 and, with `indices=True`, `idx` with
+        the indices into `self.table` to break the metrics down by family.
 
-        Se entrega por piezas a proposito: concatenarlas en CPU son 154 MB de
-        memcpy por lote en el brazo con SecondaryBERT, trabajo que la GPU hace
-        en microsegundos. Todo viaja en la precision en la que esta el disco.
+        It is delivered in pieces on purpose: concatenating them on CPU is 154
+        MB of memcpy per batch in the SecondaryBERT arm, work the GPU does in
+        microseconds. Everything travels in the precision it has on disk.
 
-        `frac_pos` fuerza la fraccion de positivos de cada lote submuestreando
-        la clase sobrante, al estilo del `BalancedSequence` de Wert2021. **Solo
-        vale para TRAIN**: aplicarlo a VALIDATION o TEST es el defecto 3 de
-        §0.8, que hacia incomparables las metricas. Aqui se niega a aplicarse
-        con `mmap_aleatorio`, que es el camino de evaluacion.
+        `frac_pos` forces the fraction of positives of each batch by
+        subsampling the surplus class, in the style of Wert2021's
+        `BalancedSequence`. **It is only valid for TRAIN**: applying it to
+        VALIDATION or TEST is defect 3 of CLAUDE.md §0.8, which made the metrics
+        incomparable. Here it refuses to apply with `random_mmap`, which is the
+        evaluation path.
         """
-        self.devolver_indices = indices
+        self.return_indices = indices
         if frac_pos is not None:
             if not 0.0 < frac_pos < 1.0:
-                raise ValueError(f"frac_pos fuera de (0, 1): {frac_pos}")
-            if mmap_aleatorio:
+                raise ValueError(f"frac_pos outside (0, 1): {frac_pos}")
+            if random_mmap:
                 raise ValueError(
-                    "frac_pos con mmap_aleatorio: ese es el camino de "
-                    "evaluacion y debe conservar la prevalencia natural (§0.8)")
+                    "frac_pos with random_mmap: that is the evaluation path "
+                    "and it must keep the natural prevalence (§0.8)")
         rng = np.random.default_rng(seed)
-        if not self.usa_prott5:
-            # Sin ProtT5 no hay nada en disco que recorrer: SecondaryBERT y el
-            # one-hot estan en RAM. Barajar fila a fila es gratis, y recorrer
-            # los 93 GB de ProtT5 para no usarlos seria absurdo.
-            yield from self._batches_ram(batch_size, shuffle, rng, frac_pos)
-        elif mmap_aleatorio:
-            yield from self._batches_mmap(batch_size, shuffle, rng)
+        if not self.uses_prott5:
+            # Without ProtT5 there is nothing on disk to sweep: SecondaryBERT
+            # and the one-hot are in RAM. Shuffling row by row is free, and
+            # sweeping the 93 GB of ProtT5 not to use them would be absurd.
+            yield from self._ram_batches(batch_size, shuffle, rng, frac_pos)
+        elif random_mmap:
+            yield from self._mmap_batches(batch_size, shuffle, rng)
         else:
-            yield from self._batches_ventana(batch_size, shuffle, rng,
-                                             chunks_en_memoria, frac_pos)
+            yield from self._window_batches(batch_size, shuffle, rng,
+                                            chunks_in_memory, frac_pos)
 
-    def _lotes_equilibrados(self, sel, bs, rng, frac_pos):
-        """Troceado de `sel` en lotes con `frac_pos` de positivos exactos.
+    def _balanced_batches(self, sel, bs, rng, frac_pos):
+        """Slices `sel` into batches with exactly `frac_pos` positives.
 
-        Submuestrea la clase sobrante, como el `BalancedSequence` de Wert2021:
-        no repite ejemplos, de modo que la epoca ve todos los de la clase
-        minoritaria y solo una parte de la otra, distinta en cada epoca porque
-        los dos grupos se barajan antes. Con prevalencia 30,43 % y 50/50, una
-        epoca usa 1,52 M de los 2,49 M de TRAIN.
+        Subsamples the surplus class, like Wert2021's `BalancedSequence`: it
+        does not repeat examples, so the epoch sees all of the minority class
+        and only part of the other, a different part each epoch because the two
+        groups are shuffled first. With prevalence 30.43 % and 50/50, one epoch
+        uses 1.52 M of TRAIN's 2.49 M.
         """
-        et = self._label[sel]
-        pos, neg = sel[et == 1], sel[et == 0]
+        lab = self._label[sel]
+        pos, neg = sel[lab == 1], sel[lab == 0]
         rng.shuffle(pos)
         rng.shuffle(neg)
         npos = max(int(round(bs * frac_pos)), 1)
@@ -471,146 +475,146 @@ class FragmentDataset:
             yield np.concatenate([pos[i * npos:(i + 1) * npos],
                                   neg[i * nneg:(i + 1) * nneg]])
 
-    def _batches_ram(self, bs, shuffle, rng, frac_pos=None):
-        """Todo en memoria: barajado perfecto fila a fila, sin tocar el disco."""
-        orden = (rng.permutation(len(self._label)) if shuffle
+    def _ram_batches(self, bs, shuffle, rng, frac_pos=None):
+        """Everything in memory: perfect row-by-row shuffle, no disk access."""
+        order = (rng.permutation(len(self._label)) if shuffle
                  else np.arange(len(self._label)))
         if frac_pos is not None:
-            for idx in self._lotes_equilibrados(orden, bs, rng, frac_pos):
-                yield self._arma(idx)
+            for idx in self._balanced_batches(order, bs, rng, frac_pos):
+                yield self._batch(idx)
             return
-        for i in range(0, len(orden), bs):
-            yield self._arma(orden[i:i + bs])
+        for i in range(0, len(order), bs):
+            yield self._batch(order[i:i + bs])
 
-    def _batches_ventana(self, bs, shuffle, rng, M, frac_pos=None):
-        """Ventana de M chunks, leidos por memoria mapeada y SIN copiarlos.
+    def _window_batches(self, bs, shuffle, rng, M, frac_pos=None):
+        """Window of M chunks, read by memory map and WITHOUT copying them.
 
-        La version anterior hacia `np.asarray(memmap)` de los 16 chunks del
-        grupo: 13,8 GB de copia privada por proceso, que con dos entrenamientos
-        a la vez son 27,6 GB que el sistema no puede compartir. Leyendo del
-        memmap, las paginas viven en la **cache de pagina**, que SI es comun a
-        los dos procesos —leen los mismos ficheros— y es desalojable si hace
-        falta. La RAM privada baja a la del lote.
+        The previous version did `np.asarray(memmap)` of the group's 16 chunks:
+        13.8 GB of private copy per process, which with two trainings at once is
+        27.6 GB the system cannot share. Reading from the memmap, the pages live
+        in the **page cache**, which IS common to both processes —they read the
+        same files— and is evictable if needed. Private RAM drops to that of the
+        batch.
         """
-        orden = list(self.chunks)
+        order = list(self.chunks)
         if shuffle:
-            rng.shuffle(orden)          # rebaraja QUE chunks van juntos
-        for k in range(0, len(orden), M):
-            grupo = orden[k:k + M]
-            sel = np.flatnonzero(np.isin(self._chunk, grupo))
+            rng.shuffle(order)          # reshuffles WHICH chunks go together
+        for k in range(0, len(order), M):
+            group = order[k:k + M]
+            sel = np.flatnonzero(np.isin(self._chunk, group))
             if not len(sel):
                 continue
-            mm = {c: self._residues(c) for c in grupo}   # memmaps, sin copia
+            mm = {c: self._residues(c) for c in group}   # memmaps, no copy
             if frac_pos is not None:
-                # El equilibrado es DENTRO de la ventana de chunks, no global:
-                # cada lote sigue saliendo de los mismos 16 vecindarios, de modo
-                # que no deshace el barajado de §0.15.2.
-                for idx in self._lotes_equilibrados(sel, bs, rng, frac_pos):
-                    yield self._arma(idx, mm)
+                # The balancing is WITHIN the chunk window, not global: each
+                # batch still comes out of the same 16 neighbourhoods, so it does
+                # not undo the shuffling of §0.15.2.
+                for idx in self._balanced_batches(sel, bs, rng, frac_pos):
+                    yield self._batch(idx, mm)
             else:
                 if shuffle:
                     rng.shuffle(sel)
                 for i in range(0, len(sel), bs):
-                    yield self._arma(sel[i:i + bs], mm)
+                    yield self._batch(sel[i:i + bs], mm)
             mm.clear()
 
-    def _batches_mmap(self, bs, shuffle, rng):
-        """Acceso por memoria mapeada: lee SOLO las filas que hacen falta.
+    def _mmap_batches(self, bs, shuffle, rng):
+        """Memory-mapped access: reads ONLY the rows that are needed.
 
-        Es el camino correcto para evaluar. Con la ventana de chunks, puntuar
-        VALIDATION —308 k filas repartidas por los 111 chunks— obliga a cargar
-        los 111 chunks enteros, 93 GB, para quedarse con 2.800 filas de cada
-        uno. Aqui se leen 13 GB en lugar de 93.
+        It is the right path for evaluation. With the chunk window, scoring
+        VALIDATION —308 k rows spread over the 111 chunks— forces loading the
+        111 whole chunks, 93 GB, to keep 2,800 rows of each. Here 13 GB are read
+        instead of 93.
 
-        Sin barajado las filas se recorren **ordenadas por (chunk, fila)**, que
-        es el orden del disco: convierte 308 k lecturas dispersas en un barrido
-        casi secuencial. El orden de salida deja de ser el de la tabla, y por
-        eso `indices=True` existe: las metricas se reconstruyen por indice, no
-        por posicion.
+        Without shuffling the rows are swept **sorted by (chunk, row)**, which
+        is the disk order: it turns 308 k scattered reads into a nearly
+        sequential sweep. The output order stops being the table's, and that is
+        why `indices=True` exists: the metrics are reconstructed by index, not
+        by position.
         """
         mm = {int(c): self._residues(int(c)) for c in self.chunks}
         if shuffle:
-            orden_filas = rng.permutation(len(self._label))
+            row_order = rng.permutation(len(self._label))
         else:
-            orden_filas = np.lexsort((self._fila, self._chunk))
-        for i in range(0, len(orden_filas), bs):
-            yield self._arma(orden_filas[i:i + bs], mm)
+            row_order = np.lexsort((self._row, self._chunk))
+        for i in range(0, len(row_order), bs):
+            yield self._batch(row_order[i:i + bs], mm)
 
-    # -------------------------------------------------------------- integridad
+    # --------------------------------------------------------------- integrity
     def selftest(self, n: int = 20_000, seed: int = 0) -> bool:
-        """Comprueba que el vector servido corresponde a la secuencia de la fila.
+        """Checks that the vector served corresponds to the row's sequence.
 
-        Se apoya en `chunk_*_seq.txt`, que guarda las secuencias en el mismo
-        orden que las filas del `.npy`. Si la traduccion estuviera mal, el
-        entrenamiento aprenderia de vectores que no corresponden a sus
-        etiquetas y ningun resultado lo delataria.
+        It relies on `chunk_*_seq.txt`, which stores the sequences in the same
+        order as the rows of the `.npy`. If the translation were wrong, training
+        would learn from vectors that do not match their labels and no result
+        would give it away.
         """
         rng = np.random.default_rng(seed)
-        m = min(n, len(self.tabla))
-        s = self.tabla.iloc[rng.choice(len(self.tabla), m, replace=False)]
-        fallos = 0
-        if self.usa_prott5:
+        m = min(n, len(self.table))
+        s = self.table.iloc[rng.choice(len(self.table), m, replace=False)]
+        failures = 0
+        if self.uses_prott5:
             for c, g in s.groupby("chunk"):
                 seqs = (self.emb_dir / f"chunk_{int(c):06d}_seq.txt"
                         ).read_text().split("\n")
                 res = self._residues(int(c))
                 if len(seqs) != res.shape[0]:
-                    print(f"  chunk {c}: {len(seqs)} secuencias y "
-                          f"{res.shape[0]} filas", file=sys.stderr)
-                    fallos += 1
+                    print(f"  chunk {c}: {len(seqs)} sequences and "
+                          f"{res.shape[0]} rows", file=sys.stderr)
+                    failures += 1
                     continue
                 for r, frag in zip(g.fila.values, g.fragmento.values):
                     if seqs[r] != frag:
-                        fallos += 1
-                        if fallos < 4:
-                            print(f"  chunk {c} fila {r}: esperaba {frag} y "
-                                  f"hay {seqs[r]}", file=sys.stderr)
-            print(f"selftest ProtT5: {m:,} filas comprobadas | fallos {fallos}")
+                        failures += 1
+                        if failures < 4:
+                            print(f"  chunk {c} row {r}: expected {frag} and "
+                                  f"found {seqs[r]}", file=sys.stderr)
+            print(f"selftest ProtT5: {m:,} rows checked | failures {failures}")
 
-        if self.usa_sbert:
-            # Misma comprobacion para SecondaryBERT, pero la clave es la CADENA
-            # Q3 y la fila es global, asi que hay que deshacer el chunk.
+        if self.uses_sbert:
+            # Same check for SecondaryBERT, but the key is the Q3 STRING and the
+            # row is global, so the chunk has to be undone.
             fsb = 0
             cache: dict[int, list[str]] = {}
-            for fila_g, q3 in zip(s.fila_sbert.values, s.secondary_structure.values):
-                c, r = divmod(int(fila_g), self._sbert_tam)
+            for grow, q3 in zip(s.sbert_row.values, s.secondary_structure.values):
+                c, r = divmod(int(grow), self._sbert_size)
                 if c not in cache:
                     cache[c] = (self.sbert_dir / f"chunk_{c:06d}_seq.txt"
                                 ).read_text().split("\n")
                 if cache[c][r] != q3:
                     fsb += 1
                     if fsb < 4:
-                        print(f"  sbert chunk {c} fila {r}: esperaba {q3} y "
-                              f"hay {cache[c][r]}", file=sys.stderr)
-            print(f"selftest SecondaryBERT: {m:,} filas comprobadas | fallos {fsb}")
-            fallos += fsb
+                        print(f"  sbert chunk {c} row {r}: expected {q3} and "
+                              f"found {cache[c][r]}", file=sys.stderr)
+            print(f"selftest SecondaryBERT: {m:,} rows checked | failures {fsb}")
+            failures += fsb
 
-        # Forma y finitud de un lote real, pieza a pieza.
-        lote = next(iter(self.batches(batch_size=256, shuffle=True, seed=seed,
-                                      chunks_en_memoria=2)))
-        dim_vista = 0
+        # Shape and finiteness of a real batch, piece by piece.
+        batch = next(iter(self.batches(batch_size=256, shuffle=True, seed=seed,
+                                       chunks_in_memory=2)))
+        dim_seen = 0
         ok = True
-        for k, esperada in (("prott5", DIM_PROTT5), ("sbert", DIM_SBERT)):
-            if k in lote:
-                v = lote[k]
-                bien = v.shape[1:] == (self.w, esperada) and np.isfinite(v).all()
-                ok &= bool(bien)
-                dim_vista += esperada
-                print(f"  {k:7s} {v.shape} {v.dtype} | esperada "
-                      f"({self.w}, {esperada}) y finito: {bien}")
-        if "q3" in lote:
-            v = lote["q3"]
-            # 255 es "letra desconocida"; no deberia haber ninguna aqui porque
-            # las filas sin estructura ya se han filtrado.
-            bien = v.shape[1:] == (self.w,) and not (v == 255).any()
-            ok &= bool(bien)
-            dim_vista += 3
-            print(f"  q3      {v.shape} {v.dtype} | esperada ({self.w},) y "
-                  f"sin letras desconocidas: {bien}")
-        ok &= dim_vista == self.dim
-        print(f"  dimension total {dim_vista} | declarada {self.dim}: "
-              f"{dim_vista == self.dim} | y {lote['y'].shape}")
-        return fallos == 0 and ok
+        for k, expected in (("prott5", DIM_PROTT5), ("sbert", DIM_SBERT)):
+            if k in batch:
+                v = batch[k]
+                good = v.shape[1:] == (self.w, expected) and np.isfinite(v).all()
+                ok &= bool(good)
+                dim_seen += expected
+                print(f"  {k:7s} {v.shape} {v.dtype} | expected "
+                      f"({self.w}, {expected}) and finite: {good}")
+        if "q3" in batch:
+            v = batch["q3"]
+            # 255 is "unknown letter"; there should be none here because the
+            # rows without structure have already been filtered out.
+            good = v.shape[1:] == (self.w,) and not (v == 255).any()
+            ok &= bool(good)
+            dim_seen += 3
+            print(f"  q3      {v.shape} {v.dtype} | expected ({self.w},) and "
+                  f"no unknown letters: {good}")
+        ok &= dim_seen == self.dim
+        print(f"  total dimension {dim_seen} | declared {self.dim}: "
+              f"{dim_seen == self.dim} | y {batch['y'].shape}")
+        return failures == 0 and ok
 
 
 def main() -> int:
@@ -620,12 +624,12 @@ def main() -> int:
     ap.add_argument("--splits", required=True)
     ap.add_argument("--split", default="train")
     ap.add_argument("--embeddings-sbert",
-                    help="directorio de SecondaryBERT por residuo; obligatorio "
-                         "para --features primary_sbert y sbert")
-    ap.add_argument("--features", choices=tuple(sorted(MODALIDADES)),
+                    help="per-residue SecondaryBERT directory; required for "
+                         "--features primary_sbert and sbert")
+    ap.add_argument("--features", choices=tuple(sorted(MODALITIES)),
                     default="primary_secondary")
-    ap.add_argument("--excluir-contradictorios", action="store_true")
-    ap.add_argument("--permitir-sin-ss", action="store_true")
+    ap.add_argument("--exclude-contradictory", action="store_true")
+    ap.add_argument("--allow-missing-ss", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
 
@@ -633,8 +637,8 @@ def main() -> int:
         fragments=args.fragments, embeddings=args.embeddings, splits=args.splits,
         split=args.split, features=args.features,
         embeddings_sbert=args.embeddings_sbert,
-        excluir_contradictorios=args.excluir_contradictorios,
-        permitir_sin_ss=args.permitir_sin_ss,
+        exclude_contradictory=args.exclude_contradictory,
+        allow_missing_ss=args.allow_missing_ss,
     )
     if args.selftest:
         return 0 if ds.selftest() else 1

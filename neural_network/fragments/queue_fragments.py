@@ -29,7 +29,7 @@ DOS MODOS
 ---------
   `--modo entrenar`  entrena y elige epoca por AP de VALIDATION.
   `--modo test`      NO entrena: carga los best_*.pt que ya estan en disco y
-                     puntua TEST con ellos (`--solo-test`). Es lo que hace que
+                     puntua TEST con ellos (`--test-only`). Es lo que hace que
                      puntuar TEST cueste minutos en lugar de repetir las ~11 h
                      de entrenamiento por brazo.
 
@@ -94,10 +94,10 @@ def comando(w: int, nombre: str, features: str, limpio: bool,
     if features in CON_SBERT:
         cmd += ["--embeddings-sbert", f"data/embeddings_sbert_w{w}"]
     if limpio:
-        cmd += ["--excluir-contradictorios"]
+        cmd += ["--exclude-contradictory"]
     if frac_pos is not None:
         cmd += ["--frac-pos", str(frac_pos)]
-    cmd += ["--solo-test"] if modo == "test" else []
+    cmd += ["--test-only"] if modo == "test" else []
     return cmd
 
 

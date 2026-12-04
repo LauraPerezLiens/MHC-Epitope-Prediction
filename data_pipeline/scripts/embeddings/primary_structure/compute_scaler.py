@@ -1,64 +1,70 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-compute_scaler.py — Estandarizacion de los embeddings ProtT5, ajustada SOLO en TRAIN.
+compute_scaler.py — Standardisation of the ProtT5 embeddings, fitted on TRAIN ONLY.
 
-POR QUE HACE FALTA
-------------------
-Los estados ocultos de ProtT5 no estan normalizados: la escala varia mucho de
-un canal a otro. Con AdamW eso no impide converger, pero lastra: los canales de
-mayor magnitud dominan el gradiente inicial y el learning rate efectivo deja de
-ser comparable entre dimensiones. §8 ya ajustaba un StandardScaler y §13.7
-obliga a ajustarlo **exclusivamente en TRAIN**; esto es lo mismo para la
-representacion por residuo.
+WHY IT IS NEEDED
+----------------
+ProtT5's hidden states are not normalised: the scale varies a lot from one
+channel to another. With AdamW that does not prevent convergence, but it drags:
+the channels of larger magnitude dominate the initial gradient and the
+effective learning rate stops being comparable across dimensions. CLAUDE.md §8
+already fitted a StandardScaler and §13.7 requires fitting it **exclusively on
+TRAIN**; this is the same for the per-residue representation.
 
-LA DECISION DE DISENO: POR CANAL, NO POR (POSICION, CANAL)
-----------------------------------------------------------
-La entrada es `(w, 1024)`, asi que hay dos formas de estandarizar:
+THE DESIGN DECISION: PER CHANNEL, NOT PER (POSITION, CHANNEL)
+-------------------------------------------------------------
+The input is `(w, 1024)`, so there are two ways to standardise:
 
-  * **por canal** (1024 medias y 1024 desviaciones, compartidas por las `w`
-    posiciones) — la que se adopta;
-  * por (posicion, canal) (21.504 o 25.600 parametros).
+  * **per channel** (1024 means and 1024 deviations, shared by the `w`
+    positions) — the one adopted;
+  * per (position, channel) (21,504 or 25,600 parameters).
 
-Se elige por canal por dos razones. Primera, es lo que necesita cualquier
-modelo que **comparta pesos entre posiciones** —CNN 1D, LSTM, atencion—: si se
-normaliza cada posicion con su propia media, dos residuos identicos en
-posiciones distintas dejan de dar el mismo vector y se destruye la equivarianza
-que justifica compartir pesos. Segunda, porque se ha medido que apenas cambia:
-el script guarda **tambien** las estadisticas por posicion y reporta cuanto se
-desvian de las globales, de modo que la decision queda comprobada y no asumida.
+Per channel is chosen for two reasons. First, it is what any model that
+**shares weights across positions** needs —1D CNN, LSTM, attention—: if each
+position is normalised with its own mean, two identical residues at different
+positions stop giving the same vector and the equivariance that justifies
+sharing weights is destroyed. Second, because it has been measured that it
+barely changes anything: the script **also** stores the per-position statistics
+and reports how far they deviate from the global ones, so the decision is
+checked rather than assumed.
 
-**Los 3 canales de estructura secundaria NO se estandarizan.** Son one-hot: su
-media y su desviacion son las frecuencias de C/H/E, y dividir por ellas
-convertiria un indicador en un numero sin interpretacion y con escalas
-distintas por clase. Se dejan en 0/1.
+**The 3 secondary-structure channels are NOT standardised.** They are one-hot:
+their mean and deviation are the C/H/E frequencies, and dividing by them would
+turn an indicator into a number with no interpretation and with a different
+scale per class. They stay at 0/1.
 
-UN SCALER POR CONJUNTO DE TRAIN, NO UNO PARA TODO
--------------------------------------------------
-`primary` y `primary_secondary` comparten exactamente las mismas filas de TRAIN
-(la estructura secundaria se exige en los dos brazos, §0.15.1), asi que
-comparten scaler. El brazo que **conserva las contradicciones** tiene otro
-TRAIN —2.666.904 filas en lugar de 2.494.946— y por tanto necesita el suyo.
-Reutilizar el del brazo limpio seria usar estadisticas de un conjunto de datos
-distinto del que se entrena, que es exactamente lo que §13.7 prohibe.
+ONE SCALER PER TRAIN SET, NOT ONE FOR EVERYTHING
+------------------------------------------------
+`primary` and `primary_secondary` share exactly the same TRAIN rows (secondary
+structure is required in both arms, §0.15.1), so they share a scaler. The arm
+that **keeps the contradictions** has a different TRAIN —2,666,904 rows instead
+of 2,494,946— and therefore needs its own. Reusing the clean arm's would mean
+using statistics from a dataset other than the one being trained on, which is
+exactly what §13.7 forbids.
 
-PONDERACION POR MULTIPLICIDAD
------------------------------
-Los embeddings guardan el fragmento **unico**, pero una misma secuencia puede
-ser ejemplo de entrenamiento varias veces (senuelo en varias familias). La
-distribucion de TRAIN es la de las FILAS, no la de las secuencias, asi que cada
-fragmento entra con peso igual a su numero de filas en TRAIN. Sin eso el scaler
-describiria un conjunto que no es el que se entrena.
+WEIGHTING BY MULTIPLICITY
+-------------------------
+The embeddings store the **unique** fragment, but the same sequence can be a
+training example several times (a decoy in several families). TRAIN's
+distribution is that of the ROWS, not of the sequences, so each fragment enters
+with weight equal to its number of rows in TRAIN. Without that the scaler would
+describe a set other than the one being trained on.
 
-USO
----
+Note on naming: the `.npz` array names and the manifest keys stay in Spanish.
+They name artefacts already written to disk and read by the training scripts,
+so renaming them here would only desynchronise the code from the files.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/embeddings/primary_structure/compute_scaler.py \\
         --fragments data/fragments_w21_ss --embeddings data/embeddings_prott5_w21 \\
         --splits data/splits_w21/splits.parquet \\
-        --out data/scalers_w21/scaler_sin_contradicciones.npz \\
-        --excluir-contradictorios
+        --out data/scalers_w21/scaler_no_contradictions.npz \\
+        --exclude-contradictory
 """
+
 
 from __future__ import annotations
 
@@ -78,7 +84,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fragment_dataset import FragmentDataset  # noqa: E402
 
 DIM = 1024
-PISO_STD = 1e-6
+STD_FLOOR = 1e-6
 
 
 def _git_commit(repo: Path) -> str | None:
@@ -88,13 +94,13 @@ def _git_commit(repo: Path) -> str | None:
         h = r.stdout.strip()
         if not h:
             return None
-        # §19 pide el commit Y el estado del repositorio: devolver el hash a
-        # secas con el arbol modificado senala un codigo que no es el que se
-        # ejecuto, y quien reproduzca desde ese commit no vera los cambios.
+        # §19 asks for the commit AND the state of the repository: returning
+        # the bare hash with a modified tree points at code that is not what
+        # ran, and whoever reproduces from that commit will not see the changes.
         s = subprocess.run(["git", "-C", str(repo), "status", "--porcelain",
                             "--untracked-files=no"],
                            capture_output=True, text=True, timeout=10)
-        return h + ("-sucio" if s.stdout.strip() else "")
+        return h + ("-dirty" if s.stdout.strip() else "")
     except Exception:
         return None
 
@@ -109,67 +115,92 @@ def _sha256(p: Path) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--fragments", required=True)
-    ap.add_argument("--embeddings", required=True)
-    ap.add_argument("--splits", required=True)
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--fragments",
+                        help="fragment chain with secondary structure; needs "
+                             "--embeddings and --splits")
+    source.add_argument("--table",
+                        help="compact table from allele_dataset.py --build; it "
+                             "carries the embedding store in its manifest, so it "
+                             "needs neither --embeddings nor --splits")
+    ap.add_argument("--embeddings")
+    ap.add_argument("--splits")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--split", default="train",
-                    help="por omision train; NO usar val ni test (§13.7)")
-    ap.add_argument("--excluir-contradictorios", action="store_true")
-    ap.add_argument("--bloque", type=int, default=2000,
-                    help="filas por bloque; 2000 son ~172 MB en float32")
+                    help="train by default; do NOT use val or test (§13.7)")
+    ap.add_argument("--exclude-contradictory", action="store_true")
+    ap.add_argument("--block", type=int, default=2000,
+                    help="rows per block; 2000 are ~172 MB in float32")
     ap.add_argument("--max-chunks", type=int, default=0,
-                    help="solo para medir el ritmo; 0 = todos")
+                    help="only to measure the pace; 0 = all of them")
     args = ap.parse_args()
 
     if args.split != "train":
-        print(f"AVISO: ajustando el scaler sobre '{args.split}'. §13.7 exige "
-              f"TRAIN; esto solo vale para diagnostico.", file=sys.stderr)
+        print(f"WARNING: fitting the scaler on '{args.split}'. §13.7 requires "
+              f"TRAIN; this is only good for diagnosis.", file=sys.stderr)
 
     repo = Path(__file__).resolve().parents[4]
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
-    ds = FragmentDataset(
-        fragments=args.fragments, embeddings=args.embeddings,
-        splits=args.splits, split=args.split, features="primary",
-        excluir_contradictorios=args.excluir_contradictorios, verbose=True)
-    w = ds.w
-    emb = Path(args.embeddings)
+    if args.table:
+        # The chain with allele: the compact table already carries chunk and
+        # row as integers, and its manifest says which store they came from, so
+        # there is no way to pair it with the wrong store without the loader
+        # aborting.
+        from allele_dataset import AlleleDataset
 
-    # Peso de cada fragmento unico = numero de filas de TRAIN que lo usan.
-    pesos = (ds.tabla.groupby(["chunk", "fila"]).size()
-             .rename("peso").reset_index())
-    print(f"  fragmentos unicos en {args.split}: {len(pesos):,} | "
-          f"filas: {int(pesos.peso.sum()):,} | "
-          f"multiplicidad media {pesos.peso.mean():.3f}, maxima {int(pesos.peso.max())}")
+        ds = AlleleDataset(args.table, split=args.split, verbose=True)
+        w = ds.w
+        emb = ds.emb
+        weights = (pd.DataFrame({"chunk": ds.chunk, "fila": ds.row})
+                   .groupby(["chunk", "fila"]).size()
+                   .rename("peso").reset_index())
+    else:
+        if not args.embeddings or not args.splits:
+            print("ERROR: --fragments needs --embeddings and --splits",
+                  file=sys.stderr)
+            return 2
+        ds = FragmentDataset(
+            fragments=args.fragments, embeddings=args.embeddings,
+            splits=args.splits, split=args.split, features="primary",
+            exclude_contradictory=args.exclude_contradictory, verbose=True)
+        w = ds.w
+        emb = Path(args.embeddings)
+
+        # Weight of each unique fragment = number of TRAIN rows that use it.
+        weights = (ds.table.groupby(["chunk", "fila"]).size()
+                   .rename("peso").reset_index())
+    print(f"  unique fragments in {args.split}: {len(weights):,} | "
+          f"rows: {int(weights.peso.sum()):,} | "
+          f"mean multiplicity {weights.peso.mean():.3f}, max {int(weights.peso.max())}")
 
     S = np.zeros((w, DIM), dtype=np.float64)
     S2 = np.zeros((w, DIM), dtype=np.float64)
-    # Suma de cuadrados del vector PROMEDIADO sobre las w posiciones, para el
-    # brazo de control con mean pooling. La media del promedio es identica a la
-    # media por canal, asi que solo hace falta el segundo momento; lo que cambia
-    # es la desviacion, porque promediar 21 valores correlacionados la reduce.
+    # Sum of squares of the vector AVERAGED over the w positions, for the mean
+    # pooling control arm. The mean of the average is identical to the per
+    # channel mean, so only the second moment is needed; what changes is the
+    # deviation, because averaging 21 correlated values reduces it.
     Sp2 = np.zeros(DIM, dtype=np.float64)
-    n_filas = 0.0
+    n_rows = 0.0
     t0 = time.time()
-    chunks = sorted(pesos.chunk.unique())
+    chunks = sorted(weights.chunk.unique())
     if args.max_chunks:
         chunks = chunks[:args.max_chunks]
-        print(f"  AVISO: solo {len(chunks)} chunks, el scaler NO es valido")
+        print(f"  WARNING: only {len(chunks)} chunks, the scaler is NOT valid")
     for k, c in enumerate(chunks, 1):
         arr = np.load(emb / f"chunk_{c:06d}_residues.npy", mmap_mode="r")
-        pc = pesos[pesos.chunk == c]
+        pc = weights[weights.chunk == c]
         wv = np.zeros(arr.shape[0], dtype=np.float32)
         wv[pc.fila.values] = pc.peso.values
-        for a in range(0, arr.shape[0], args.bloque):
-            b = min(a + args.bloque, arr.shape[0])
+        for a in range(0, arr.shape[0], args.block):
+            b = min(a + args.block, arr.shape[0])
             wb = wv[a:b]
             if not wb.any():
                 continue
-            # Los productos se hacen en float32 (sgemv de BLAS) y se acumulan en
-            # float64. Mezclar float64 y float32 en el `@` saca a numpy de BLAS
-            # y lo manda a una ruta que es dos ordenes de magnitud mas lenta:
-            # medido, 2,5 min sin terminar el primer chunk.
+            # The products are done in float32 (BLAS sgemv) and accumulated in
+            # float64. Mixing float64 and float32 in the `@` takes numpy out of
+            # BLAS and onto a path two orders of magnitude slower: measured, 2.5
+            # min without finishing the first chunk.
             Xb3 = np.asarray(arr[a:b], dtype=np.float32)
             Pb = Xb3.mean(axis=1)
             Xb = Xb3.reshape(b - a, -1)
@@ -178,42 +209,43 @@ def main() -> int:
             Sp2 += (wb @ Pb).astype(np.float64)
             np.square(Xb, out=Xb)
             S2 += (wb @ Xb).astype(np.float64).reshape(w, DIM)
-        n_filas += float(wv.sum(dtype=np.float64))
+        n_rows += float(wv.sum(dtype=np.float64))
         if k % 5 == 0 or k == 1 or k == len(chunks):
             print(f"  chunk {c:06d} ({k}/{len(chunks)}) | "
-                  f"{n_filas:,.0f} filas | {time.time()-t0:.0f} s", flush=True)
+                  f"{n_rows:,.0f} rows | {time.time()-t0:.0f} s", flush=True)
 
-    if n_filas <= 1:
-        print("ERROR: sin filas", file=sys.stderr)
+    if n_rows <= 1:
+        print("ERROR: no rows", file=sys.stderr)
         return 2
 
-    n_res = n_filas * w
-    mean_pos = S / n_filas
-    var_pos = np.maximum(S2 / n_filas - mean_pos ** 2, 0.0)
+    n_res = n_rows * w
+    mean_pos = S / n_rows
+    var_pos = np.maximum(S2 / n_rows - mean_pos ** 2, 0.0)
     mean_canal = S.sum(axis=0) / n_res
     var_canal = np.maximum(S2.sum(axis=0) / n_res - mean_canal ** 2, 0.0)
     std_canal = np.sqrt(var_canal)
-    degenerados = int((std_canal < PISO_STD).sum())
-    std_canal = np.maximum(std_canal, PISO_STD)
-    std_pool = np.sqrt(np.maximum(Sp2 / n_filas - mean_canal ** 2, 0.0))
-    deg_pool = int((std_pool < PISO_STD).sum())
-    std_pool = np.maximum(std_pool, PISO_STD)
-    # Cuanto encoge la desviacion al promediar. 1/sqrt(w) seria independencia
-    # total entre posiciones; cerca de 1 seria que el promedio no pierde nada.
-    encogimiento = float(np.median(std_pool / std_canal))
+    degenerate = int((std_canal < STD_FLOOR).sum())
+    std_canal = np.maximum(std_canal, STD_FLOOR)
+    std_pool = np.sqrt(np.maximum(Sp2 / n_rows - mean_canal ** 2, 0.0))
+    deg_pool = int((std_pool < STD_FLOOR).sum())
+    std_pool = np.maximum(std_pool, STD_FLOOR)
+    # How much the deviation shrinks on averaging. 1/sqrt(w) would be total
+    # independence between positions; near 1 would mean the average loses
+    # nothing.
+    shrinkage = float(np.median(std_pool / std_canal))
 
-    # Cuanto se pierde al compartir las estadisticas entre posiciones. Si esto
-    # fuera grande, la decision de estandarizar por canal habria que revisarla.
-    desv_rel = np.abs(mean_pos - mean_canal) / std_canal
-    print(f"\n  canales con desviacion ~0 (degenerados): {degenerados}")
-    print(f"  |media_posicion - media_canal| / std_canal: "
-          f"mediana {np.median(desv_rel):.4f} | p99 {np.percentile(desv_rel, 99):.4f} "
-          f"| max {desv_rel.max():.4f}")
-    print(f"  media de std por canal {std_canal.mean():.4f} "
+    # How much is lost by sharing the statistics across positions. If this were
+    # large, the decision to standardise per channel would need revisiting.
+    rel_dev = np.abs(mean_pos - mean_canal) / std_canal
+    print(f"\n  channels with deviation ~0 (degenerate): {degenerate}")
+    print(f"  |mean_position - mean_channel| / std_channel: "
+          f"median {np.median(rel_dev):.4f} | p99 {np.percentile(rel_dev, 99):.4f} "
+          f"| max {rel_dev.max():.4f}")
+    print(f"  mean std per channel {std_canal.mean():.4f} "
           f"(min {std_canal.min():.4f}, max {std_canal.max():.4f})")
-    print(f"  mean pooling: std mediana {np.median(std_pool):.4f}, "
-          f"encogimiento {encogimiento:.4f} (1/sqrt(w) = {1/np.sqrt(w):.4f} "
-          f"seria independencia total entre posiciones) | degenerados {deg_pool}")
+    print(f"  mean pooling: median std {np.median(std_pool):.4f}, "
+          f"shrinkage {shrinkage:.4f} (1/sqrt(w) = {1/np.sqrt(w):.4f} would be "
+          f"total independence between positions) | degenerate {deg_pool}")
 
     np.savez(args.out, mean_canal=mean_canal.astype(np.float32),
              std_canal=std_canal.astype(np.float32),
@@ -222,41 +254,44 @@ def main() -> int:
              mean_pool=mean_canal.astype(np.float32),
              std_pool=std_pool.astype(np.float32),
              ventana=np.int32(w), dim=np.int32(DIM),
-             n_filas=np.float64(n_filas))
+             n_filas=np.float64(n_rows))
     man = {
         "generado_por": "data_pipeline/scripts/embeddings/primary_structure/"
                         "compute_scaler.py",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": _git_commit(repo),
-        "fragmentos": str(args.fragments),
-        "embeddings": str(args.embeddings),
-        "splits": str(args.splits),
+        "fragmentos": str(args.fragments) if args.fragments else None,
+        "tabla": str(args.table) if args.table else None,
+        "embeddings": str(emb),
+        "splits": (str(args.splits) if args.splits
+                   else ds.man["particion"] if args.table else None),
         "split_ajustado": args.split,
-        "excluir_contradictorios": bool(args.excluir_contradictorios),
+        "excluir_contradictorios": bool(args.exclude_contradictory),
         "ventana": int(w),
         "dim": DIM,
-        "filas_train": int(n_filas),
-        "fragmentos_unicos": int(len(pesos)),
+        "filas_train": int(n_rows),
+        "fragmentos_unicos": int(len(weights)),
         "residuos": int(n_res),
-        "politica": ("por canal, compartido entre las w posiciones; los 3 canales "
-                     "de estructura secundaria NO se estandarizan porque son one-hot"),
-        "canales_degenerados": degenerados,
-        "piso_std": PISO_STD,
+        "politica": ("per channel, shared across the w positions; the 3 secondary "
+                     "structure channels are NOT standardised because they are one-hot"),
+        "canales_degenerados": degenerate,
+        "piso_std": STD_FLOOR,
         "desviacion_posicion_vs_canal": {
-            "mediana": float(np.median(desv_rel)),
-            "p99": float(np.percentile(desv_rel, 99)),
-            "max": float(desv_rel.max()),
+            "mediana": float(np.median(rel_dev)),
+            "p99": float(np.percentile(rel_dev, 99)),
+            "max": float(rel_dev.max()),
         },
         "std_canal": {"media": float(std_canal.mean()),
                       "min": float(std_canal.min()),
                       "max": float(std_canal.max())},
         "mean_pooling": {
-            "nota": ("mean_pool es identica a mean_canal por construccion; lo que "
-                     "cambia es la desviacion. Promedio sobre los w residuos, SIN "
-                     "el token </s>: el pipeline historico lo INCLUIA (§0.11.2), "
-                     "asi que este control no es bit a bit el historico"),
+            "nota": ("mean_pool is identical to mean_canal by construction; what "
+                     "changes is the deviation. Average over the w residues, "
+                     "WITHOUT the </s> token: the historical pipeline INCLUDED it "
+                     "(§0.11.2), so this control is not bit-for-bit the historical "
+                     "one"),
             "std_mediana": float(np.median(std_pool)),
-            "encogimiento_mediano": encogimiento,
+            "encogimiento_mediano": shrinkage,
             "encogimiento_si_independientes": float(1 / np.sqrt(w)),
             "canales_degenerados": deg_pool,
         },
@@ -265,7 +300,7 @@ def main() -> int:
     }
     p = args.out.with_suffix(".json")
     p.write_text(json.dumps(man, indent=2, ensure_ascii=False))
-    print(f"\nSalida: {args.out}\nManifiesto: {p}\nDONE")
+    print(f"\nOutput: {args.out}\nManifest: {p}\nDONE")
     return 0
 
 
