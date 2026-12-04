@@ -205,7 +205,15 @@ def main() -> int:
     # `pmid` en singular. Se normalizan los nombres aqui para que el resto del
     # script no tenga que saber de que generador viene.
     partes = []
-    for nombre, faltan in (("fragments_ss.parquet", ()),
+    # `windows_alelo.parquet` va PRIMERO a proposito: cuando existe, es la
+    # tabla que de verdad entra al modelo, con una fila por (ventana, alelo) y
+    # sin las filas que se quedaron sin pseudosecuencia. Como el equilibrio
+    # cuenta filas de la tabla de entrada, pasarle la expandida es lo que hace
+    # que el 80/10/10 y la prevalencia salgan justos **en lo que se entrena** y
+    # no en las ventanas sin expandir, donde una ventana presentada por 43
+    # alelos pesa lo mismo que una presentada por uno.
+    for nombre, faltan in (("windows_alelo.parquet", ("ss_status",)),
+                           ("fragments_ss.parquet", ()),
                            ("fragments.parquet", ("ss_status",)),
                            ("windows.parquet", ("ss_status",))):
         for f in sorted(args.fragments.rglob(nombre)):

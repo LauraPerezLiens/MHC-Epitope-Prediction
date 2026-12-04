@@ -277,11 +277,22 @@ def main() -> int:
                  len(claves_train))
     del S, train, etiqueta
 
-    nombres = ("fragments_ss.parquet", "fragments.parquet", "windows.parquet")
+    # `windows_alelo.parquet` va primero cuando existe: es la tabla vigente, ya
+    # sin las filas que se quedaron sin pseudosecuencia. Pero trae una fila por
+    # (ventana, alelo), y **el aumento se hace por ventana**: las variantes
+    # BLOSUM62 dependen solo de la secuencia, de modo que expandir por alelo
+    # multiplicaria las filas del Parquet por 1,11 sin anadir ni una secuencia
+    # nueva, y partiria cada ventana en tantos group_id como alelos, cuando la
+    # unidad de independencia es la ventana. El alelo se vuelve a unir despues,
+    # por (familia, accession, fragmento_original).
+    nombres = ("windows_alelo.parquet", "fragments_ss.parquet",
+               "fragments.parquet", "windows.parquet")
     ficheros: list[Path] = []
+    nombre_entrada = None
     for n in nombres:
         ficheros = sorted(args.fragments.rglob(n))
         if ficheros:
+            nombre_entrada = n
             logging.info("entrada: %s (%d ficheros)", n, len(ficheros))
             break
     if not ficheros:
@@ -299,6 +310,11 @@ def main() -> int:
         cols = ["especie", "clase", "familia", "accession", "fragmento", "label"]
         d = pd.read_parquet(f, columns=cols)
         n_in = len(d)
+        if nombre_entrada == "windows_alelo.parquet":
+            d = d.drop_duplicates(["familia", "accession", "fragmento"])
+            logging.info("  %s: %d filas (ventana, alelo) -> %d ventanas",
+                         rel, n_in, len(d))
+            n_in = len(d)
 
         # Solo TRAIN.
         en_train = [

@@ -38,6 +38,24 @@ Censo por prefijo: HLA-B 4.866, HLA-A 3.739, HLA-C 3.234, Mamu (macaco) 509,
 BoLA (bovino) 262, SLA (cerdo) 123, Patr (chimpancé) 210, HLA-G 16, H-2 (ratón) 22,
 HLA-E 4, más entradas de perro y caballo.
 
+> 🔴 **Dos defectos encontrados el 1 dic 2026 al usarla de verdad**, los dos
+> cubiertos por `build_allele_pseudosequences.py`:
+>
+> 1. **Conviven dos convenios de nombre y ninguno cubre el fichero entero.**
+>    11.144 entradas llevan dos puntos (`HLA-A24:87`) y 1.864 no
+>    (`HLA-A0201`); solo 1.628 están en los dos. En HLA-A son 3.261 de 3.739 con
+>    dos puntos. Buscando solo la forma sin separador —lo que hacía
+>    `normalize_allele()`— **se dejan fuera alelos que sí están en el fichero.**
+> 2. **`HLA-B51:12` aparece dos veces con pseudosecuencias DISTINTAS**
+>    (`...YENALYWTY...` y `...YENIADWTY...`). De las 11 claves repetidas, 10 son
+>    copias idénticas; esa no. Un `set_index().to_dict()` se queda con la última
+>    en silencio. Las claves en conflicto deben retirarse del lookup.
+>
+> Y una trampa de nomenclatura: los sufijos de expresión (`L`, `S`, `C`, `A`,
+> `Q`) van tras el cuarto campo y **no son otra proteína** — `HLA-A*30:14L` se
+> resuelve como `HLA-A3014`. La excepción es `N`, alelo nulo: no se expresa, así
+> que no procede darle pseudosecuencia.
+
 > ⚠️ **Procedencia no documentada.** Este fichero apareció en el repositorio el
 > 24 nov 2026 sin README ni manifiesto. Procede presumiblemente del paquete
 > autónomo de NetMHCpan, pero **no consta la versión ni cómo se obtuvo**, y no hay

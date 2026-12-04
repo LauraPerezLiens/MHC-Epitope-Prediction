@@ -1,0 +1,11 @@
+{
+ "generado_por": "sesion 30 nov 2026",
+ "fecha_utc": "2026-11-30T12:13:43.387865+00:00",
+ "fuente_datos": "data/data_raw_full_20261126_clean (mhc_export_full_slim)",
+ "nomenclatura": "IPD-IMGT/HLA 3.66.0, wmda/hla_nom.txt (2026-10-14), via ANHIG/IMGTHLA",
+ "sha256_hla_nom": "abbb4a2c8b7ec837f2b302970e290fb44b6d6129a32e6e71432683e6e246d6b6",
+ "tabla_pseudosec_clase_I": "reference/pseudosequences/pseudosequences.netmhcpan.34aa.csv",
+ "alelos": 453,
+ "filas": 2152988,
+ "cadenas_alelicas_vigentes": "451 de 451; ninguna obsoleta ni borrada"
+}

@@ -37,6 +37,12 @@
 *.zip
 *.zst
 
+# Tabla de rescate de alelo: 247.371 filas y 37 MB en CSV. Es dato derivado,
+# regenerable con rescue_allele_from_typing.py, y su Parquet ya queda fuera por
+# *.parquet; versionar solo la copia voluminosa seria incoherente. Lo que da
+# trazabilidad es su manifest.json, que si esta versionado.
+/reference/alleles/allele_rescue_20261201/allele_rescue.csv
+
 # Runtime files and caches
 *.log
 *.pid

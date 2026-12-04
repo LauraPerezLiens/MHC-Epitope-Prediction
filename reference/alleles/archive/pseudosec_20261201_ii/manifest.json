@@ -1,0 +1,178 @@
+{
+  "generado_por": "data_pipeline/scripts/data_download/build_allele_pseudosequences.py",
+  "fecha_utc": "2026-12-01T16:18:13.441633+00:00",
+  "commit": "80cf2d1eb28f3b0e3ec8caa9106a3d631d6d5e34-sucio",
+  "fuente_censo": "data/data_raw_full_20261201_clean_final",
+  "fuente_tabla_clase_I": "reference/pseudosequences/pseudosequences.netmhcpan.34aa.csv",
+  "sha256_tabla_clase_I": "4aa3a189c9eb56a5812097edbb75652cbace3fd28cdb077a204d40d75983e121",
+  "alelos_tabla_clase_I": 12996,
+  "defectos_tabla_clase_I": {
+    "entradas": 13008,
+    "claves_distintas": 12997,
+    "entradas_repetidas": 11,
+    "claves_en_conflicto": [
+      "HLA-B51:12"
+    ],
+    "nota_conflicto": "claves con MAS DE UNA pseudosecuencia distinta; se retiran del lookup en lugar de quedarse con la ultima en silencio",
+    "convenios_de_nombre": {
+      "con_dos_puntos": 11144,
+      "sin_separador": 1864,
+      "nota": "ninguno cubre el fichero entero, asi que se prueban los dos para cada alelo"
+    }
+  },
+  "fuente_tabla_clase_II": "reference/pseudosequences/oficial_dtu_20261201/pseudosequence.2016.all.X.dat",
+  "sha256_tabla_clase_II": "2d19ed7cea8c9afd1a53651a50182e5c4a1784758c6256603a92cd750f40bb0c",
+  "alelos_tabla_clase_II": 5638,
+  "claves_en_conflicto_clase_II": [
+    "HLA-DPA10103-DPB10601"
+  ],
+  "fuente_derivadas": "reference/alleles/derivadas_propias.csv",
+  "sha256_derivadas": "5e3ca4f58087540cc63b7d08ce9d8c0cebf0d9ccb73911d28bd244458e767690",
+  "derivadas": [
+    "H2-Dk",
+    "H2-IAg7",
+    "HLA-DPA1*01:03/DPB1*06:01",
+    "HLA-DRB4*01:02"
+  ],
+  "posiciones_34_numeracion": "proteina madura, sin el peptido senal de 24 aa",
+  "posiciones_34": [
+    7,
+    9,
+    24,
+    45,
+    59,
+    62,
+    63,
+    66,
+    67,
+    69,
+    70,
+    73,
+    74,
+    76,
+    77,
+    80,
+    81,
+    84,
+    95,
+    97,
+    99,
+    114,
+    116,
+    118,
+    143,
+    147,
+    150,
+    152,
+    156,
+    158,
+    159,
+    163,
+    167,
+    171
+  ],
+  "posiciones_clase_II": {
+    "alfa": [
+      9,
+      11,
+      22,
+      24,
+      31,
+      52,
+      53,
+      58,
+      59,
+      61,
+      65,
+      66,
+      68,
+      72,
+      73
+    ],
+    "beta": [
+      9,
+      11,
+      13,
+      26,
+      28,
+      30,
+      47,
+      57,
+      67,
+      70,
+      71,
+      74,
+      77,
+      78,
+      81,
+      85,
+      86,
+      89,
+      90
+    ],
+    "senal_alfa_DRA": 25,
+    "senal_beta_DRB": 29,
+    "senal_beta_raton_IA": 27,
+    "senal_clase_I_raton": 24,
+    "certificacion": "alfa 15/15 desde UniProt P01903 contra los 15 primeros caracteres de toda entrada DRB de la tabla oficial; beta 19/19 desde P01911, que resulta ser DRB1*15:01; corroborado ademas contra el epitopo compartido de la artritis en beta70-71-74"
+  },
+  "mutantes_incoherentes": [
+    "HLA-DRA*01:01/DRB1*03:01 Q74R mutant [3 filas]: salvaje_no_coincide:Q74R",
+    "HLA-DRA*01:02/DRB1*03:01 Q74R mutant [3 filas]: salvaje_no_coincide:Q74R"
+  ],
+  "residuos_X": {
+    "alelos": 22,
+    "filas": 32100,
+    "nota": "X = residuo no determinado EN LA FUENTE OFICIAL, no un defecto nuestro. Se acepta (decision de Laura, 1 dic 2026); la columna n_x lo cuenta por alelo"
+  },
+  "alelos": 355,
+  "filas_dataset": 2043700,
+  "por_estado": {
+    "derivada_propia": {
+      "alelos": 4,
+      "filas": 10172
+    },
+    "mutante_desde_salvaje": {
+      "alelos": 15,
+      "filas": 6929
+    },
+    "mutante_incoherente": {
+      "alelos": 2,
+      "filas": 6
+    },
+    "sin_entrada_en_tabla": {
+      "alelos": 4,
+      "filas": 67
+    },
+    "tabla_clase_I": {
+      "alelos": 184,
+      "filas": 1479520
+    },
+    "tabla_clase_II": {
+      "alelos": 146,
+      "filas": 547006
+    }
+  },
+  "resueltos_alelos": 349,
+  "resueltos_filas": 2043627,
+  "mutantes": {
+    "alelos": 15,
+    "mutaciones_en_34": 16,
+    "mutaciones_fuera_34": 6,
+    "verificacion": "el residuo salvaje de cada mutacion dentro de las 34 coincide con la tabla; el script aborta si no"
+  },
+  "sin_resolver": {
+    "mutante_incoherente": {
+      "alelos": 2,
+      "filas": 6
+    },
+    "sin_entrada_en_tabla": {
+      "alelos": 4,
+      "filas": 67
+    }
+  },
+  "sha256_salida": {
+    "pseudosecuencias_alelo.parquet": "4c500683694c29c178475acd6bebca21db5a5f43bcfd955fa878c212af42789a",
+    "pseudosecuencias_alelo.csv": "faa24c3d240a339b86732546f3deffeab5bc9d4b1ff30bd58e831a655d91e393"
+  }
+}
