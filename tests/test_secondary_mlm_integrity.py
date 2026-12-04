@@ -90,7 +90,7 @@ class SecondaryMlmIntegrityTests(unittest.TestCase):
 
 
 
-# La clase UniRefPredictionIntegrityTests se retiro el 27 nov 2026: cargaba
-# por ruta `predict_uniref30_secondary_structure.py`, borrado en la poda del
-# commit b986ee1. Probaba codigo inexistente, no cobertura real.
+# The UniRefPredictionIntegrityTests class was withdrawn on 27 Nov 2026: it
+# loaded `predict_uniref30_secondary_structure.py` by path, deleted in commit
+# b986ee1's pruning. It tested code that does not exist, not real coverage.
 

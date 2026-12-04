@@ -1,47 +1,50 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-embed_fragments_prott5.py — ProtT5 POR RESIDUO sobre los fragmentos.
+embed_fragments_prott5.py — ProtT5 PER RESIDUE over the fragments.
 
-QUE CAMBIA RESPECTO AL HISTORICO
---------------------------------
-1. **No hay mean pooling.** Se guarda el estado oculto de CADA residuo:
-   `(N, w, 1024)` en lugar de `(N, 1024)`. Decision de Laura del 25 nov, y es
-   la correcta porque **del vector por residuo se puede derivar cualquier
-   agregado despues, y del promedio no se puede recuperar nada**. Cuesta ~23x
-   mas disco y ni un segundo mas de GPU.
+Note on naming: the output file names and the manifest keys stay as they are,
+because they name data already written to disk.
 
-   Se guarda ademas el vector del token `</s>` aparte, de modo que tambien se
-   puede reproducir el promedio del pipeline historico, que lo incluia.
+WHAT CHANGES WITH RESPECT TO THE HISTORICAL PIPELINE
+----------------------------------------------------
+1. **There is no mean pooling.** The hidden state of EVERY residue is stored:
+   `(N, w, 1024)` instead of `(N, 1024)`. Laura's decision of 25 Nov, and it is
+   the right one because **from the per-residue vector any aggregate can be
+   derived afterwards, and from the average nothing can be recovered**. It costs
+   ~23x more disk and not one second more of GPU.
 
-2. **Se embebe solo el fragmento UNICO.** El 34 % de las filas repiten
-   secuencia, porque la misma region de proteina es senuelo en varias
-   familias. Se embebe una vez y el entrenamiento une por secuencia.
+   The `</s>` token's vector is also stored separately, so the historical
+   pipeline's average, which included it, can be reproduced too.
 
-3. **Sin padding ni mascara.** Todos los fragmentos de una configuracion miden
-   exactamente `w`, asi que el lote es rectangular por construccion: no hay
-   posiciones de relleno que excluir, que era la fuente de error del §6.
+2. **Only the UNIQUE fragment is embedded.** 34 % of the rows repeat a sequence,
+   because the same protein region is a decoy in several families. It is
+   embedded once and training joins by sequence.
 
-4. **Tokenizador leido del propio `spiece.model`.** `transformers` 5.x no carga
-   el SentencePiece de ProtT5 (lo confunde con un tiktoken y pide `tiktoken`),
-   y `sentencepiece` no esta en ningun entorno de este servidor. El vocabulario
-   de ProtT5 son 28 piezas y se extrae del fichero del modelo con un lector
-   minimo de protobuf: NO se codifica a mano, se lee del modelo, de modo que no
-   puede desviarse de el. Los 20 aminoacidos aparecen como `_A`, `_L`, ...
-   porque la entrada de ProtT5 va con espacios entre residuos.
+3. **No padding and no mask.** Every fragment of a configuration measures
+   exactly `w`, so the batch is rectangular by construction: there are no
+   padding positions to exclude, which was §6's source of error.
 
-SOBRE EL EOS DEL HISTORICO
---------------------------
-`prott5_v2.py:121` declara `pooling="float32 mean of final hidden states at
-active positions including EOS"`, y en efecto promediaba sobre la secuencia
-entera incluido `</s>`. Para una ventana de 25 aa eso es 1/26 del vector, un
-3,8 % que no es un residuo. Aqui se separa, y quien quiera reproducir el
-promedio historico puede recomponerlo.
+4. **The tokenizer is read from `spiece.model` itself.** `transformers` 5.x does
+   not load ProtT5's SentencePiece (it mistakes it for a tiktoken and asks for
+   `tiktoken`), and `sentencepiece` is in no environment on this server.
+   ProtT5's vocabulary is 28 pieces and it is extracted from the model's file
+   with a minimal protobuf reader: it is NOT hard-coded, it is read from the
+   model, so it cannot drift from it. The 20 amino acids appear as `_A`, `_L`,
+   ... because ProtT5's input comes with spaces between residues.
 
-USO
----
+ON THE HISTORICAL EOS
+---------------------
+`prott5_v2.py:121` declared `pooling="float32 mean of final hidden states at
+active positions including EOS"`, and it did indeed average over the whole
+sequence, `</s>` included. For a window of 25 aa that is 1/26 of the vector,
+3.8 % that is not a residue. Here it is kept separate, and whoever wants to
+reproduce the historical average can put it back together.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    # dos GPU, una por proceso, dejando 2 y 3 libres
+    # two GPUs, one per process, leaving 2 and 3 free
     for g in 0 1; do
       CUDA_VISIBLE_DEVICES=$g $P -u \\
         data_pipeline/scripts/embeddings/primary_structure/embed_fragments_prott5.py \\
@@ -64,7 +67,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-MODELO = "model/prott5/94a6abc029ae13029317b140b7424e012bf8dfbf"
+MODEL = "model/prott5/94a6abc029ae13029317b140b7424e012bf8dfbf"
 DIM = 1024
 
 
@@ -75,9 +78,9 @@ def _git_commit(repo: Path) -> str | None:
         h = r.stdout.strip()
         if not h:
             return None
-        # §19 pide el commit Y el estado del repositorio: devolver el hash a
-        # secas con el arbol modificado senala un codigo que no es el que se
-        # ejecuto, y quien reproduzca desde ese commit no vera los cambios.
+        # §19 asks for the commit AND the repository's state: returning the
+        # bare hash with a modified tree points at code that is not the one that
+        # ran, and whoever reproduces from that commit will not see the changes.
         s = subprocess.run(["git", "-C", str(repo), "status", "--porcelain",
                             "--untracked-files=no"],
                            capture_output=True, text=True, timeout=10)
@@ -86,13 +89,13 @@ def _git_commit(repo: Path) -> str | None:
         return None
 
 
-def leer_vocabulario(spiece: Path) -> dict[str, int]:
-    """Extrae {pieza: id} del `spiece.model` con un lector minimo de protobuf.
+def read_vocabulary(spiece: Path) -> dict[str, int]:
+    """Extracts {piece: id} from `spiece.model` with a minimal protobuf reader.
 
-    El fichero es un `ModelProto`: campo 1 repetido `pieces`, y cada
-    `SentencePiece` tiene el texto en su campo 1. El id es el orden de
-    aparicion. Se quita el marcador de inicio de palabra U+2581 para que la
-    clave sea la letra del aminoacido.
+    The file is a `ModelProto`: repeated field 1 `pieces`, and each
+    `SentencePiece` has its text in its field 1. The id is the order of
+    appearance. The word-start marker U+2581 is stripped so the key is the amino
+    acid's letter.
     """
     d = spiece.read_bytes()
 
@@ -106,17 +109,17 @@ def leer_vocabulario(spiece: Path) -> dict[str, int]:
             if not x & 0x80:
                 return r, i
 
-    piezas: list[str] = []
+    pieces: list[str] = []
     i = 0
     while i < len(d):
         tag, i = vi(d, i)
-        campo, wt = tag >> 3, tag & 7
+        field, wt = tag >> 3, tag & 7
         if wt == 2:
             n, i = vi(d, i)
             sub = d[i:i + n]
             i += n
-            if campo == 1:
-                j, texto = 0, None
+            if field == 1:
+                j, text = 0, None
                 while j < len(sub):
                     t2, j = vi(sub, j)
                     f2, w2 = t2 >> 3, t2 & 7
@@ -125,34 +128,34 @@ def leer_vocabulario(spiece: Path) -> dict[str, int]:
                         v = sub[j:j + m]
                         j += m
                         if f2 == 1:
-                            texto = v.decode("utf-8")
+                            text = v.decode("utf-8")
                     elif w2 == 5:
                         j += 4
                     elif w2 == 0:
                         _, j = vi(sub, j)
                     else:
                         break
-                if texto:
-                    piezas.append(texto)
+                if text:
+                    pieces.append(text)
         elif wt == 0:
             _, i = vi(d, i)
         elif wt == 5:
             i += 4
         else:
             break
-    vocab = {(p[1:] if p.startswith("▁") else p): k for k, p in enumerate(piezas)}
-    faltan = [a for a in "ACDEFGHIKLMNPQRSTVWY" if a not in vocab]
-    if faltan:
-        raise SystemExit(f"ABORTADO: el vocabulario no trae {faltan}")
-    for esp in ("</s>", "<unk>", "<pad>"):
-        if esp not in vocab:
-            raise SystemExit(f"ABORTADO: falta el token especial {esp}")
+    vocab = {(p[1:] if p.startswith("▁") else p): k for k, p in enumerate(pieces)}
+    absent = [a for a in "ACDEFGHIKLMNPQRSTVWY" if a not in vocab]
+    if absent:
+        raise SystemExit(f"ABORTED: the vocabulary does not carry {absent}")
+    for special in ("</s>", "<unk>", "<pad>"):
+        if special not in vocab:
+            raise SystemExit(f"ABORTED: the special token {special} is missing")
     return vocab
 
 
-def fragmentos_unicos(frag_dir: Path) -> tuple[list[str], int]:
-    """Secuencias unicas, en orden determinista, y la longitud de ventana."""
-    vistos: set[str] = set()
+def unique_fragments(frag_dir: Path) -> tuple[list[str], int]:
+    """Unique sequences, in a deterministic order, and the window length."""
+    seen: set[str] = set()
     w = None
     for f in sorted(frag_dir.rglob("fragments.parquet")):
         d = pd.read_parquet(f, columns=["fragmento", "ventana"])
@@ -161,59 +164,59 @@ def fragmentos_unicos(frag_dir: Path) -> tuple[list[str], int]:
             if w is None:
                 w = v
             elif w != v:
-                raise SystemExit(f"ABORTADO: ventanas distintas en el mismo "
-                                 f"directorio ({w} y {v})")
-        vistos.update(d.fragmento)
-    malos = [s for s in list(vistos)[:1000] if len(s) != w]
-    if malos:
-        raise SystemExit(f"ABORTADO: fragmentos que no miden {w}: {malos[:3]}")
-    return sorted(vistos), int(w)
+                raise SystemExit(f"ABORTED: different windows in the same "
+                                 f"directory ({w} and {v})")
+        seen.update(d.fragmento)
+    bad = [s for s in list(seen)[:1000] if len(s) != w]
+    if bad:
+        raise SystemExit(f"ABORTED: fragments that do not measure {w}: {bad[:3]}")
+    return sorted(seen), int(w)
 
 
-def aumentados_unicos(directorio: Path) -> tuple[list[str], int]:
-    """Lee las secuencias de una aumentacion terminada, incluidos los originales."""
+def unique_augmented(directory: Path) -> tuple[list[str], int]:
+    """Reads the sequences of a finished augmentation, originals included."""
     import pyarrow.parquet as pq
 
-    manifiesto = json.loads((directorio / "manifest.json").read_text())
-    familias = manifiesto["por_familia"]
-    if not familias:
-        raise ValueError(f"Aumentacion sin familias: {directorio}")
-    vistos: set[str] = set()
+    manifest = json.loads((directory / "manifest.json").read_text())
+    families = manifest["por_familia"]
+    if not families:
+        raise ValueError(f"Augmentation with no families: {directory}")
+    seen: set[str] = set()
     total = 0
-    for familia in familias:
-        ruta = directorio / familia["familia"] / "augmented.parquet"
-        parquet = pq.ParquetFile(ruta)
-        if parquet.metadata.num_rows != familia["filas_de_salida"]:
-            raise ValueError(f"Parquet incompleto: {ruta}")
+    for family in families:
+        path = directory / family["familia"] / "augmented.parquet"
+        parquet = pq.ParquetFile(path)
+        if parquet.metadata.num_rows != family["filas_de_salida"]:
+            raise ValueError(f"Incomplete Parquet: {path}")
         total += parquet.metadata.num_rows
-        for lote in parquet.iter_batches(columns=["fragmento"]):
-            vistos.update(lote.column(0).to_pylist())
-    if total != manifiesto["totales"]["filas_de_salida"] or not vistos:
-        raise ValueError(f"Recuento de aumentacion incorrecto: {directorio}")
-    longitudes = {len(secuencia) for secuencia in vistos}
-    if len(longitudes) != 1 or 0 in longitudes:
-        raise ValueError(f"Longitudes de ventana incompatibles: {longitudes}")
-    return sorted(vistos), longitudes.pop()
+        for batch in parquet.iter_batches(columns=["fragmento"]):
+            seen.update(batch.column(0).to_pylist())
+    if total != manifest["totales"]["filas_de_salida"] or not seen:
+        raise ValueError(f"Incorrect augmentation count: {directory}")
+    lengths = {len(s) for s in seen}
+    if len(lengths) != 1 or 0 in lengths:
+        raise ValueError(f"Incompatible window lengths: {lengths}")
+    return sorted(seen), lengths.pop()
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    entrada = ap.add_mutually_exclusive_group(required=False)
-    entrada.add_argument("--fragments", type=Path)
-    entrada.add_argument("--augmented", type=Path,
-                         help="directorio de aumentacion con manifest.json")
+    source = ap.add_mutually_exclusive_group(required=False)
+    source.add_argument("--fragments", type=Path)
+    source.add_argument("--augmented", type=Path,
+                        help="augmentation directory with manifest.json")
     ap.add_argument("--sequence-list", type=Path,
-                    help="inventario de secuencias ASCII de ancho fijo, una por "
-                         "linea, ya deduplicado y ordenado; es la fuente de verdad "
-                         "y hace innecesarios --fragments y --augmented")
+                    help="inventory of fixed-width ASCII sequences, one per line, "
+                         "already deduplicated and sorted; it is the source of "
+                         "truth and makes --fragments and --augmented unnecessary")
     ap.add_argument("--window", type=int, default=25,
-                    help="longitud de las secuencias de --sequence-list")
+                    help="length of --sequence-list's sequences")
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--model", type=Path, default=Path(MODELO))
+    ap.add_argument("--model", type=Path, default=Path(MODEL))
     ap.add_argument("--batch", type=int, default=1024,
-                    help="1024 es el optimo medido: ~520 frag/s y 6,2 GiB de VRAM")
+                    help="1024 is the measured optimum: ~520 frag/s and 6.2 GiB of VRAM")
     ap.add_argument("--chunk", type=int, default=20_000,
-                    help="fragmentos por fichero de salida (~860 MB con w=21)")
+                    help="fragments per output file (~860 MB with w=21)")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--shards", type=int, default=1)
     ap.add_argument("--force", action="store_true")
@@ -223,101 +226,101 @@ def main() -> int:
     from transformers import T5EncoderModel
 
     if not torch.cuda.is_available():
-        print("ERROR: sin CUDA", file=sys.stderr)
+        print("ERROR: no CUDA", file=sys.stderr)
         return 2
     repo = Path(__file__).resolve().parents[4]
     args.out.mkdir(parents=True, exist_ok=True)
 
-    vocab = leer_vocabulario(args.model / "spiece.model")
+    vocab = read_vocabulary(args.model / "spiece.model")
     EOS, UNK = vocab["</s>"], vocab["<unk>"]
 
     if args.sequence_list is None and args.fragments is None and args.augmented is None:
-        ap.error("hace falta una fuente de secuencias: --sequence-list, "
-                 "--fragments o --augmented")
+        ap.error("a source of sequences is needed: --sequence-list, "
+                 "--fragments or --augmented")
     if args.sequence_list is not None:
         if args.window < 1:
-            ap.error("--sequence-list requiere una ventana positiva")
+            ap.error("--sequence-list requires a positive window")
         w = args.window
         size = args.sequence_list.stat().st_size
         if not size or size % (w + 1):
-            ap.error("inventario vacio o con longitud de registro incorrecta")
+            ap.error("empty inventory, or with an incorrect record length")
         seqs = np.memmap(args.sequence_list, mode="r", dtype=f"S{w + 1}")
     elif args.augmented is not None:
-        seqs, w = aumentados_unicos(args.augmented)
+        seqs, w = unique_augmented(args.augmented)
     else:
-        seqs, w = fragmentos_unicos(args.fragments)
-    print(f"[shard {args.shard}/{args.shards}] {len(seqs):,} fragmentos unicos, w={w}",
+        seqs, w = unique_fragments(args.fragments)
+    print(f"[shard {args.shard}/{args.shards}] {len(seqs):,} unique fragments, w={w}",
           flush=True)
 
-    # Indice global, escrito una sola vez por el shard 0: es el contrato que
-    # permite al entrenamiento unir fragmento -> (chunk, fila).
+    # The global index, written once by shard 0: it is the contract that lets
+    # training join fragment -> (chunk, row).
     idx_p = args.out / "index.parquet"
     if args.shard == 0 and (args.force or not idx_p.exists()):
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        temporal = idx_p.with_suffix(".parquet.partial")
-        esquema = pa.schema([("fragmento", pa.string()), ("chunk", pa.int64()),
-                             ("fila", pa.int64())])
-        with pq.ParquetWriter(temporal, esquema, compression="zstd") as escritor:
-            for inicio in range(0, len(seqs), 250_000):
-                fin = min(inicio + 250_000, len(seqs))
-                posiciones = np.arange(inicio, fin)
-                secuencias = seqs[inicio:fin]
+        tmp = idx_p.with_suffix(".parquet.partial")
+        schema = pa.schema([("fragmento", pa.string()), ("chunk", pa.int64()),
+                            ("fila", pa.int64())])
+        with pq.ParquetWriter(tmp, schema, compression="zstd") as writer:
+            for start in range(0, len(seqs), 250_000):
+                end = min(start + 250_000, len(seqs))
+                positions = np.arange(start, end)
+                block = seqs[start:end]
                 if args.sequence_list is not None:
-                    secuencias = [s[:-1].decode("ascii") for s in secuencias]
-                escritor.write_table(pa.Table.from_arrays(
-                    [pa.array(secuencias), pa.array(posiciones // args.chunk),
-                     pa.array(posiciones % args.chunk)], schema=esquema))
-        temporal.replace(idx_p)
-        print(f"  indice escrito: {idx_p}", flush=True)
+                    block = [s[:-1].decode("ascii") for s in block]
+                writer.write_table(pa.Table.from_arrays(
+                    [pa.array(block), pa.array(positions // args.chunk),
+                     pa.array(positions % args.chunk)], schema=schema))
+        tmp.replace(idx_p)
+        print(f"  index written: {idx_p}", flush=True)
 
     mdl = T5EncoderModel.from_pretrained(args.model, dtype=torch.float16).cuda().eval()
 
     n_chunks = (len(seqs) + args.chunk - 1) // args.chunk
-    mios = [c for c in range(n_chunks) if c % args.shards == args.shard]
-    print(f"  chunks totales {n_chunks}, de este shard {len(mios)}", flush=True)
+    mine = [c for c in range(n_chunks) if c % args.shards == args.shard]
+    print(f"  total chunks {n_chunks}, of this shard {len(mine)}", flush=True)
 
-    total_shard = sum(min(args.chunk, len(seqs) - c * args.chunk) for c in mios)
-    existentes = 0
+    total_shard = sum(min(args.chunk, len(seqs) - c * args.chunk) for c in mine)
+    already = 0
     t0 = time.time()
-    hechos = 0
-    for c in mios:
+    done = 0
+    for c in mine:
         r_p = args.out / f"chunk_{c:06d}_residues.npy"
         e_p = args.out / f"chunk_{c:06d}_eos.npy"
         s_p = args.out / f"chunk_{c:06d}_seq.txt"
         if r_p.exists() and e_p.exists() and s_p.exists() and not args.force:
-            existentes += min(args.chunk, len(seqs) - c * args.chunk)
-            print(f"  [salta] chunk {c:06d}", flush=True)
+            already += min(args.chunk, len(seqs) - c * args.chunk)
+            print(f"  [skip ] chunk {c:06d}", flush=True)
             continue
-        bloque = seqs[c * args.chunk:(c + 1) * args.chunk]
+        block = seqs[c * args.chunk:(c + 1) * args.chunk]
         if args.sequence_list is not None:
-            bloque = [s[:-1].decode("ascii") for s in bloque]
-        res = np.empty((len(bloque), w, DIM), dtype=np.float16)
-        eos = np.empty((len(bloque), DIM), dtype=np.float16)
+            block = [s[:-1].decode("ascii") for s in block]
+        res = np.empty((len(block), w, DIM), dtype=np.float16)
+        eos = np.empty((len(block), DIM), dtype=np.float16)
         with torch.no_grad():
-            for i in range(0, len(bloque), args.batch):
-                b = bloque[i:i + args.batch]
+            for i in range(0, len(block), args.batch):
+                b = block[i:i + args.batch]
                 ids = torch.tensor(
                     [[vocab.get(ch, UNK) for ch in s] + [EOS] for s in b],
                     dtype=torch.long, device="cuda")
                 if int((ids == UNK).sum()):
-                    raise SystemExit("ABORTADO: aminoacido fuera del vocabulario")
+                    raise SystemExit("ABORTED: amino acid outside the vocabulary")
                 out = mdl(input_ids=ids,
                           attention_mask=torch.ones_like(ids)).last_hidden_state
-                # out[:, :w] son los residuos; out[:, w] es `</s>`.
+                # out[:, :w] are the residues; out[:, w] is `</s>`.
                 res[i:i + len(b)] = out[:, :w].cpu().numpy()
                 eos[i:i + len(b)] = out[:, w].cpu().numpy()
         if not np.isfinite(res).all():
-            raise SystemExit(f"ABORTADO: valores no finitos en el chunk {c}")
+            raise SystemExit(f"ABORTED: non-finite values in chunk {c}")
         np.save(r_p, res)
         np.save(e_p, eos)
-        s_p.write_text("\n".join(bloque))
-        hechos += len(bloque)
-        vel = hechos / (time.time() - t0)
-        resto = (total_shard - existentes - hechos) / vel if vel else 0
-        print(f"  chunk {c:06d}: {len(bloque):,} frag | {vel:,.0f} frag/s | "
-              f"quedan ~{resto/60:,.0f} min", flush=True)
+        s_p.write_text("\n".join(block))
+        done += len(block)
+        rate = done / (time.time() - t0)
+        left = (total_shard - already - done) / rate if rate else 0
+        print(f"  chunk {c:06d}: {len(block):,} frag | {rate:,.0f} frag/s | "
+              f"~{left/60:,.0f} min left", flush=True)
 
     man_p = args.out / f"manifest_shard{args.shard}.json"
     man_p.write_text(json.dumps({
@@ -334,8 +337,8 @@ def main() -> int:
         "chunk": args.chunk,
         "batch": args.batch,
         "shard": args.shard, "shards": args.shards,
-        "chunks_de_este_shard": mios,
-        "fragmentos_escritos_ahora": hechos,
+        "chunks_de_este_shard": mine,
+        "fragmentos_escritos_ahora": done,
         "pooling": "ninguno: se guarda el estado oculto por residuo, (N, w, 1024) fp16",
         "eos": "guardado aparte en chunk_*_eos.npy, (N, 1024) fp16, para poder "
                "reproducir el promedio del pipeline historico, que lo incluia",
@@ -344,8 +347,8 @@ def main() -> int:
                         "fragmentos miden w",
         "vocab_aminoacidos": {a: vocab[a] for a in "ACDEFGHIKLMNPQRSTVWY"},
     }, indent=2, ensure_ascii=False))
-    print(f"\n[shard {args.shard}] {hechos:,} fragmentos en "
-          f"{(time.time()-t0)/60:.1f} min\nManifiesto: {man_p}\nDONE", flush=True)
+    print(f"\n[shard {args.shard}] {done:,} fragments in "
+          f"{(time.time()-t0)/60:.1f} min\nManifest: {man_p}\nDONE", flush=True)
     return 0
 
 

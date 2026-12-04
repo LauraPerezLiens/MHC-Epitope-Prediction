@@ -1,82 +1,84 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-consolidate_embeddings.py — Un solo almacen de embeddings a partir de varios.
+consolidate_embeddings.py — A single embedding store built from several.
 
-PARA QUE
+Note on naming: the artefact file names on disk (`sequences.txt`,
+`faltantes.txt`, `progreso.json`, `manifest_inventario.json`,
+`manifest_fusion.json`) and the manifest keys stay as they are, because they
+name files already written.
+
+WHAT FOR
 --------
-Tras regenerar el aumento con la particion justa del 2 dic, las secuencias que
-hacen falta estan repartidas entre almacenes distintos:
+After regenerating the augmentation with the correct 2 Dec partition, the
+sequences needed are spread between different stores:
 
-  embeddings_prott5_w25_deslizante_repo_20261127   285,3 M vectores (14,0 TB)
-      el aumento del 27 nov, incompleto (14.266 de 16.549 chunks) y con un
-      inventario propio de 330,96 M secuencias
-  embeddings_prott5_w25_deslizante_20261202         15,70 M vectores (0,8 TB)
-      todas las ventanas del dataset vigente: VALIDATION, TEST y los
-      originales de TRAIN
-  (por generar)                                     ~94 M vectores
-      las variantes que no estan en ninguno de los dos
+  embeddings_prott5_w25_deslizante_repo_20261127   285.3 M vectors (14.0 TB)
+      the 27 Nov augmentation, incomplete (14,266 of 16,549 chunks) and with an
+      inventory of its own of 330.96 M sequences
+  embeddings_prott5_w25_deslizante_20261202         15.70 M vectors (0.8 TB)
+      every window of the current dataset: VALIDATION, TEST and TRAIN's
+      originals
+  (to be generated)                                 ~94 M vectors
+      the variants that are in neither of the two
 
-Leer de tres sitios a la vez es posible —basta guardar `(almacen, chunk, fila)`
-en la tabla— pero deja los 14 TB del almacen viejo inmovilizados para siempre
-como dependencia del entrenamiento, junto con su inventario de 8,6 GB. Este
-script los funde en **uno**, con su propio inventario, y borra las fuentes a
-medida que las consume.
+Reading from three places at once is possible —it is enough to store
+`(store, chunk, row)` in the table— but it leaves the old store's 14 TB
+immobilised forever as a dependency of training, along with its 8.6 GB
+inventory. This script merges them into **one**, with its own inventory, and
+deletes the sources as it consumes them.
 
-POR QUE LA FUSION ES SECUENCIAL, Y NO UN ACCESO ALEATORIO DE 12 TB
-------------------------------------------------------------------
-Todos los inventarios estan **ordenados alfabeticamente**, de modo que si se
-recorre el inventario de salida en orden, la posicion de cada secuencia en
-cualquier fuente tambien crece. La fusion es por tanto una lectura secuencial
-de cada fuente y una escritura secuencial de la salida, no un `seek` por
-vector. Eso es lo que la hace costar horas de E/S y no dias.
+WHY THE MERGE IS SEQUENTIAL, AND NOT A 12 TB RANDOM ACCESS
+----------------------------------------------------------
+Every inventory is **sorted alphabetically**, so if the output inventory is
+walked in order, each sequence's position in any source grows too. The merge is
+therefore a sequential read of each source and a sequential write of the output,
+not a `seek` per vector. That is what makes it cost hours of I/O and not days.
 
-Y es lo que permite **borrar a medida**: cuando la salida pasa de la posicion
-`p` de una fuente, los chunks de esa fuente por debajo de `p` ya no se volveran
-a leer. El pico de disco desaparece: la fuente se libera al mismo ritmo que
-crece la salida.
+And it is what allows **deleting as it goes**: once the output passes position
+`p` of a source, that source's chunks below `p` will not be read again. The disk
+peak disappears: the source is freed at the same rate the output grows.
 
-EL BORRADO ES IRREVERSIBLE, Y POR ESO LLEVA TRES FRENOS
--------------------------------------------------------
-Los 14 TB del almacen viejo son cuatro dias de GPU. Si se borrara un chunk
-antes de que su contenido estuviese a salvo en la salida, una interrupcion
-dejaria un agujero que solo se arregla recalculando. Los frenos:
+THE DELETION IS IRREVERSIBLE, AND SO IT CARRIES THREE BRAKES
+------------------------------------------------------------
+The old store's 14 TB are four days of GPU. If a chunk were deleted before its
+content were safe in the output, an interruption would leave a hole that only
+recomputing fixes. The brakes:
 
-  1. **Escritura atomica.** Cada chunk de salida se escribe en `.partial` y se
-     renombra al terminar, de modo que nunca existe un chunk truncado con
-     nombre definitivo.
-  2. **Retardo de seguridad.** Un chunk de una fuente no se borra en cuanto se
-     pasa, sino `--retardo-chunks` chunks mas tarde (por omision 50, unos
-     48 GB). Si el proceso muere, siempre quedan fuentes para reanudar los
-     ultimos chunks escritos.
-  3. **Borrado opcional y explicito.** Sin `--borrar` no se borra nada: la
-     fusion se puede ensayar entera sobre un rango con `--hasta`.
+  1. **Atomic writing.** Each output chunk is written to `.partial` and renamed
+     when finished, so a truncated chunk never exists under its final name.
+  2. **A safety delay.** A source's chunk is not deleted as soon as it is passed,
+     but `--delay-chunks` chunks later (50 by default, some 48 GB). If the
+     process dies, there are always sources left to resume the last chunks
+     written.
+  3. **Deletion optional and explicit.** Without `--delete` nothing is deleted:
+     the whole merge can be rehearsed over a range with `--until`.
 
-Y el progreso se guarda en `progreso.json` tras cada chunk, de modo que
-`--reanudar` continua donde se quedo sin releer lo ya hecho.
+And the progress is saved to `progreso.json` after each chunk, so `--resume`
+continues where it left off without re-reading what is already done.
 
-SUBCOMANDOS
+SUBCOMMANDS
 -----------
-    inventario   construye el inventario de salida (union ordenada de lo que
-                 pide la tabla aumentada y el dataset) y escribe la lista de
-                 secuencias que NO estan en ninguna fuente, para pasarsela a
+    inventory    builds the output inventory (the sorted union of what the
+                 augmented table and the dataset ask for) and writes the list of
+                 sequences that are in NO source, to hand to
                  `embed_fragments_prott5.py --sequence-list`
-    fusionar     escribe el almacen de salida leyendo de las fuentes
+    merge        writes the output store, reading from the sources
 
-    python consolidate_embeddings.py inventario \\
-        --aumento data/augmented_w25_alelo_20261202_justo_repo \\
+    python consolidate_embeddings.py inventory \\
+        --augmented data/augmented_w25_alelo_20261202_justo_repo \\
         --dataset data/embeddings_prott5_w25_deslizante_20261202/sequences.txt \\
-        --fuente data/embeddings_prott5_w25_deslizante_repo_20261127 \\
-        --fuente data/embeddings_prott5_w25_deslizante_20261202 \\
+        --source data/embeddings_prott5_w25_deslizante_repo_20261127 \\
+        --source data/embeddings_prott5_w25_deslizante_20261202 \\
         --out data/embeddings_prott5_w25_alelo_20261202_consolidado
 
-    python consolidate_embeddings.py fusionar \\
-        --fuente data/embeddings_prott5_w25_deslizante_repo_20261127 \\
-        --fuente data/embeddings_prott5_w25_deslizante_20261202 \\
-        --fuente data/embeddings_prott5_w25_faltantes_20261202 \\
+    python consolidate_embeddings.py merge \\
+        --source data/embeddings_prott5_w25_deslizante_repo_20261127 \\
+        --source data/embeddings_prott5_w25_deslizante_20261202 \\
+        --source data/embeddings_prott5_w25_faltantes_20261202 \\
         --out data/embeddings_prott5_w25_alelo_20261202_consolidado \\
-        --borrar data/embeddings_prott5_w25_deslizante_repo_20261127 \\
-        --retardo-chunks 50
+        --delete data/embeddings_prott5_w25_deslizante_repo_20261127 \\
+        --delay-chunks 50
 """
 from __future__ import annotations
 
@@ -93,7 +95,7 @@ import numpy as np
 
 W = 25
 DIM = 1024
-ANCHO = W + 1  # la secuencia y su salto de linea
+WIDTH = W + 1  # the sequence and its newline
 
 
 def _git_commit(repo: Path) -> str | None:
@@ -117,250 +119,252 @@ def _sha256(p: Path) -> str:
     return h.hexdigest()
 
 
-def inventario_de(p: Path) -> np.ndarray:
-    """Las secuencias de un `sequences.txt`, como array `S25` ordenado."""
-    bruto = np.memmap(p, mode="r", dtype=np.uint8).reshape(-1, ANCHO)
-    seqs = np.ascontiguousarray(bruto[:, :W]).view(f"S{W}").ravel()
+def inventory_of(p: Path) -> np.ndarray:
+    """The sequences of a `sequences.txt`, as a sorted `S25` array."""
+    raw = np.memmap(p, mode="r", dtype=np.uint8).reshape(-1, WIDTH)
+    seqs = np.ascontiguousarray(raw[:, :W]).view(f"S{W}").ravel()
     if not np.all(seqs[:-1] < seqs[1:]):
-        raise SystemExit(f"ABORTADO: {p} no esta ordenado y deduplicado")
+        raise SystemExit(f"ABORTED: {p} is not sorted and deduplicated")
     return seqs
 
 
-class Fuente:
-    """Un almacen de origen: su inventario, su tamano de chunk y que tiene.
+class Source:
+    """A source store: its inventory, its chunk size and what it holds.
 
-    `disponible` es la clave de todo: un vector solo se puede leer si su chunk
-    existe de verdad en el disco. El almacen del 27 nov se interrumpio al 86 %,
-    de modo que su inventario promete 330,96 M secuencias y solo sirve 285,3 M.
-    Dar por bueno el inventario sin mirar los ficheros es el error que
-    produciria un `FileNotFoundError` a mitad de una fusion de horas.
+    Availability is the key to everything: a vector can only be read if its
+    chunk really exists on disk. The 27 Nov store was interrupted at 86 %, so
+    its inventory promises 330.96 M sequences and serves only 285.3 M. Taking
+    the inventory on trust without looking at the files is the mistake that
+    would produce a `FileNotFoundError` halfway through a merge of hours.
     """
 
     def __init__(self, d: Path) -> None:
         self.dir = Path(d)
-        self.seqs = inventario_de(self.dir / "sequences.txt")
+        self.seqs = inventory_of(self.dir / "sequences.txt")
         c0 = self.dir / "chunk_000000_residues.npy"
         if not c0.exists():
-            raise SystemExit(f"ABORTADO: {self.dir} no tiene chunk 0")
-        forma = np.load(c0, mmap_mode="r").shape
-        if forma[1:] != (W, DIM):
-            raise SystemExit(f"ABORTADO: {c0} tiene forma {forma}, se esperaba "
+            raise SystemExit(f"ABORTED: {self.dir} has no chunk 0")
+        shape = np.load(c0, mmap_mode="r").shape
+        if shape[1:] != (W, DIM):
+            raise SystemExit(f"ABORTED: {c0} has shape {shape}, expected "
                              f"(n, {W}, {DIM})")
-        self.tam = int(forma[0])
+        self.size = int(shape[0])
         self.chunks = {int(p.name[6:12]) for p in
                        self.dir.glob("chunk_*_residues.npy")}
-        self.abierto: tuple[int, np.ndarray] | None = None
-        self.borrado_hasta = -1
+        self.open: tuple[int, np.ndarray] | None = None
+        self.deleted_up_to = -1
 
     def __repr__(self) -> str:
-        return (f"<{self.dir.name}: {len(self.seqs):,} en inventario, "
-                f"{len(self.chunks):,} chunks presentes, tam {self.tam:,}>")
+        return (f"<{self.dir.name}: {len(self.seqs):,} in inventory, "
+                f"{len(self.chunks):,} chunks present, size {self.size:,}>")
 
-    def posiciones(self, consulta: np.ndarray) -> np.ndarray:
-        """Posicion de cada secuencia, o -1 si no esta o su chunk no existe."""
-        pos = np.searchsorted(self.seqs, consulta)
-        fuera = pos >= len(self.seqs)
-        pos[fuera] = 0
-        falta = fuera | (self.seqs[pos] != consulta)
+    def positions(self, query: np.ndarray) -> np.ndarray:
+        """Each sequence's position, or -1 if absent or its chunk is missing."""
+        pos = np.searchsorted(self.seqs, query)
+        beyond = pos >= len(self.seqs)
+        pos[beyond] = 0
+        absent = beyond | (self.seqs[pos] != query)
         pos = pos.astype(np.int64)
-        pos[falta] = -1
-        hay = pos >= 0
-        if hay.any():
-            ch = pos[hay] // self.tam
-            presente = np.isin(ch, np.fromiter(self.chunks, dtype=np.int64,
-                                               count=len(self.chunks)))
-            idx = np.flatnonzero(hay)
-            pos[idx[~presente]] = -1
+        pos[absent] = -1
+        present = pos >= 0
+        if present.any():
+            ch = pos[present] // self.size
+            on_disk = np.isin(ch, np.fromiter(self.chunks, dtype=np.int64,
+                                              count=len(self.chunks)))
+            idx = np.flatnonzero(present)
+            pos[idx[~on_disk]] = -1
         return pos
 
-    def lee(self, pos: np.ndarray, destino: np.ndarray) -> None:
-        """Los vectores de `pos` (ordenadas) en `destino`, por chunk."""
-        ch = pos // self.tam
+    def read(self, pos: np.ndarray, dst: np.ndarray) -> None:
+        """The vectors of `pos` (sorted) into `dst`, chunk by chunk."""
+        ch = pos // self.size
         for c in np.unique(ch):
-            donde = np.flatnonzero(ch == c)
-            if self.abierto is None or self.abierto[0] != int(c):
-                self.abierto = (int(c), np.load(
+            where = np.flatnonzero(ch == c)
+            if self.open is None or self.open[0] != int(c):
+                self.open = (int(c), np.load(
                     self.dir / f"chunk_{int(c):06d}_residues.npy", mmap_mode="r"))
-            destino[donde] = self.abierto[1][pos[donde] % self.tam]
+            dst[where] = self.open[1][pos[where] % self.size]
 
-    def libera_hasta(self, pos: int, retardo: int) -> list[Path]:
-        """Borra los chunks ya superados, dejando `retardo` de margen.
+    def free_up_to(self, pos: int, delay: int) -> list[Path]:
+        """Deletes the chunks already passed, leaving `delay` of margin.
 
-        Devuelve lo borrado, para el registro. No borra el chunk que esta
-        abierto ni los `retardo` anteriores: si el proceso muere, lo ultimo
-        escrito se puede reanudar desde la fuente.
+        Returns what was deleted, for the record. It does not delete the chunk
+        that is open nor the `delay` before it: if the process dies, the last
+        thing written can be resumed from the source.
         """
-        limite = int(pos) // self.tam - retardo
-        borrados = []
-        while self.borrado_hasta < limite - 1:
-            self.borrado_hasta += 1
-            if self.borrado_hasta not in self.chunks:
+        limit = int(pos) // self.size - delay
+        deleted = []
+        while self.deleted_up_to < limit - 1:
+            self.deleted_up_to += 1
+            if self.deleted_up_to not in self.chunks:
                 continue
             for suf in ("residues", "eos", "seq"):
                 ext = "txt" if suf == "seq" else "npy"
-                p = self.dir / f"chunk_{self.borrado_hasta:06d}_{suf}.{ext}"
+                p = self.dir / f"chunk_{self.deleted_up_to:06d}_{suf}.{ext}"
                 if p.exists():
                     p.unlink()
-                    borrados.append(p)
-            self.chunks.discard(self.borrado_hasta)
-        return borrados
+                    deleted.append(p)
+            self.chunks.discard(self.deleted_up_to)
+        return deleted
 
 
-# ------------------------------------------------------------------ inventario
-def cmd_inventario(a) -> int:
+# ------------------------------------------------------------------- inventory
+def cmd_inventory(a) -> int:
     import pyarrow.parquet as pq
 
     repo = Path(__file__).resolve().parents[4]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    # Lo que el entrenamiento va a pedir: las secuencias de la tabla aumentada
-    # (originales de TRAIN y sus variantes) mas las del dataset completo, que
-    # es lo unico que trae VALIDATION y TEST, porque el aumento es solo TRAIN.
-    pedidas = out / "sequences.txt.partial"
-    vistas = 0
-    with pedidas.open("wb") as fh, subprocess.Popen(
+    # What training is going to ask for: the augmented table's sequences
+    # (TRAIN's originals and their variants) plus the complete dataset's, which
+    # is the only thing that brings VALIDATION and TEST, because the
+    # augmentation is TRAIN only.
+    asked = out / "sequences.txt.partial"
+    seen = 0
+    with asked.open("wb") as fh, subprocess.Popen(
             ["sort", "-u", "-S", "4G", "--parallel=4", "-T", str(out)],
             stdin=subprocess.PIPE, stdout=fh,
-            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}) as orden:
+            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}) as sorter:
         try:
-            for f in sorted(Path(a.aumento).rglob("augmented.parquet")):
+            for f in sorted(Path(a.augmented).rglob("augmented.parquet")):
                 pf = pq.ParquetFile(f)
                 for b in pf.iter_batches(columns=["fragmento"],
                                          batch_size=2_000_000):
                     s = b.column(0).to_pylist()
-                    vistas += len(s)
-                    orden.stdin.write(("\n".join(s) + "\n").encode("ascii"))
-                print(f"  {f.parent.name}: {vistas:,} acumuladas", flush=True)
-            for linea in Path(a.dataset).open("rb"):
-                orden.stdin.write(linea)
-                vistas += 1
+                    seen += len(s)
+                    sorter.stdin.write(("\n".join(s) + "\n").encode("ascii"))
+                print(f"  {f.parent.name}: {seen:,} accumulated", flush=True)
+            for line in Path(a.dataset).open("rb"):
+                sorter.stdin.write(line)
+                seen += 1
         except BaseException:
-            orden.kill()
+            sorter.kill()
             raise
         finally:
-            orden.stdin.close()
-        if orden.wait():
-            raise SystemExit("ABORTADO: fallo la ordenacion del inventario")
-    size = pedidas.stat().st_size
-    if size % ANCHO:
-        raise SystemExit("ABORTADO: inventario con registros de ancho irregular")
-    n = size // ANCHO
-    pedidas.replace(out / "sequences.txt")
-    print(f"inventario de salida: {n:,} secuencias unicas de {vistas:,} leidas",
+            sorter.stdin.close()
+        if sorter.wait():
+            raise SystemExit("ABORTED: the inventory sort failed")
+    size = asked.stat().st_size
+    if size % WIDTH:
+        raise SystemExit("ABORTED: inventory with records of irregular width")
+    n = size // WIDTH
+    asked.replace(out / "sequences.txt")
+    print(f"output inventory: {n:,} unique sequences out of {seen:,} read",
           flush=True)
 
-    # Que falta en todas las fuentes.
-    seqs = inventario_de(out / "sequences.txt")
-    fuentes = [Fuente(Path(d)) for d in a.fuente]
-    for f in fuentes:
-        print(f"  fuente {f!r}", flush=True)
-    tiene = np.zeros(len(seqs), dtype=np.int8)
-    reparto = {}
-    for i, f in enumerate(fuentes, 1):
-        libre = tiene == 0
-        pos = f.posiciones(seqs[libre])
-        hay = pos >= 0
-        idx = np.flatnonzero(libre)[hay]
-        tiene[idx] = i
-        reparto[f.dir.name] = int(hay.sum())
-        print(f"  {f.dir.name}: aporta {int(hay.sum()):,}", flush=True)
-    faltan = np.flatnonzero(tiene == 0)
-    p_faltan = out / "faltantes.txt"
-    with p_faltan.open("wb") as fh:
-        for i in range(0, len(faltan), 1_000_000):
-            trozo = seqs[faltan[i:i + 1_000_000]]
-            fh.write(b"\n".join(trozo) + b"\n")
-    print(f"faltan {len(faltan):,} secuencias ({100*len(faltan)/len(seqs):.2f} %) "
-          f"-> {p_faltan}", flush=True)
-    bytes_faltan = len(faltan) * (W + 1) * DIM * 2
-    bytes_salida = len(seqs) * (W + 1) * DIM * 2
+    # What is missing from every source.
+    seqs = inventory_of(out / "sequences.txt")
+    sources = [Source(Path(d)) for d in a.source]
+    for f in sources:
+        print(f"  source {f!r}", flush=True)
+    held = np.zeros(len(seqs), dtype=np.int8)
+    share = {}
+    for i, f in enumerate(sources, 1):
+        free = held == 0
+        pos = f.positions(seqs[free])
+        present = pos >= 0
+        idx = np.flatnonzero(free)[present]
+        held[idx] = i
+        share[f.dir.name] = int(present.sum())
+        print(f"  {f.dir.name}: contributes {int(present.sum()):,}", flush=True)
+    missing = np.flatnonzero(held == 0)
+    p_missing = out / "faltantes.txt"
+    with p_missing.open("wb") as fh:
+        for i in range(0, len(missing), 1_000_000):
+            piece = seqs[missing[i:i + 1_000_000]]
+            fh.write(b"\n".join(piece) + b"\n")
+    print(f"{len(missing):,} sequences missing "
+          f"({100*len(missing)/len(seqs):.2f} %) -> {p_missing}", flush=True)
+    bytes_missing = len(missing) * (W + 1) * DIM * 2
+    bytes_out = len(seqs) * (W + 1) * DIM * 2
     man = {
         "generado_por": "data_pipeline/scripts/embeddings/primary_structure/"
-                        "consolidate_embeddings.py inventario",
+                        "consolidate_embeddings.py inventory",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
-        "aumento": str(a.aumento),
+        "aumento": str(a.augmented),
         "dataset": str(a.dataset),
-        "fuentes": [str(d) for d in a.fuente],
+        "fuentes": [str(d) for d in a.source],
         "secuencias_de_salida": int(len(seqs)),
-        "aporta_cada_fuente": reparto,
-        "faltantes": int(len(faltan)),
-        "bytes_estimados_faltantes": bytes_faltan,
-        "bytes_estimados_salida": bytes_salida,
+        "aporta_cada_fuente": share,
+        "faltantes": int(len(missing)),
+        "bytes_estimados_faltantes": bytes_missing,
+        "bytes_estimados_salida": bytes_out,
         "sha256_sequences": _sha256(out / "sequences.txt"),
-        "sha256_faltantes": _sha256(p_faltan),
+        "sha256_faltantes": _sha256(p_missing),
         "nota": "faltantes.txt se pasa a embed_fragments_prott5.py "
                 "--sequence-list; despues, 'fusionar' escribe la salida",
     }
     (out / "manifest_inventario.json").write_text(
         json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"por generar {bytes_faltan/2**40:.2f} TiB; salida final "
-          f"{bytes_salida/2**40:.2f} TiB", flush=True)
+    print(f"to generate {bytes_missing/2**40:.2f} TiB; final output "
+          f"{bytes_out/2**40:.2f} TiB", flush=True)
     return 0
 
 
-# -------------------------------------------------------------------- fusionar
-def cmd_fusionar(a) -> int:
+# ----------------------------------------------------------------------- merge
+def cmd_merge(a) -> int:
     repo = Path(__file__).resolve().parents[4]
     out = Path(a.out)
-    seqs = inventario_de(out / "sequences.txt")
-    fuentes = [Fuente(Path(d)) for d in a.fuente]
-    borrables = {str(Path(d).resolve()) for d in (a.borrar or [])}
-    for f in fuentes:
-        marca = " (se borrara a medida)" if str(f.dir.resolve()) in borrables else ""
-        print(f"  fuente {f!r}{marca}", flush=True)
-    if a.retardo_chunks < 1:
-        raise SystemExit("ABORTADO: --retardo-chunks debe ser >= 1; sin margen, "
-                         "una interrupcion deja un agujero irrecuperable")
-    if a.hasta and borrables:
-        raise SystemExit("ABORTADO: --hasta es para ensayar la fusion sobre un "
-                         "rango, y --borrar destruye las fuentes. Juntos "
-                         "borrarian datos en un ensayo que no va a terminar.")
+    seqs = inventory_of(out / "sequences.txt")
+    sources = [Source(Path(d)) for d in a.source]
+    deletable = {str(Path(d).resolve()) for d in (a.delete or [])}
+    for f in sources:
+        mark = " (will be deleted as it goes)" if str(f.dir.resolve()) in deletable else ""
+        print(f"  source {f!r}{mark}", flush=True)
+    if a.delay_chunks < 1:
+        raise SystemExit("ABORTED: --delay-chunks must be >= 1; with no margin, "
+                         "an interruption leaves an unrecoverable hole")
+    if a.until and deletable:
+        raise SystemExit("ABORTED: --until is for rehearsing the merge over a "
+                         "range, and --delete destroys the sources. Together "
+                         "they would delete data in a rehearsal that is not "
+                         "going to finish.")
 
     p_prog = out / "progreso.json"
-    hecho = 0
-    if a.reanudar and p_prog.exists():
-        hecho = int(json.loads(p_prog.read_text())["chunks_escritos"])
-        print(f"reanudando en el chunk {hecho:,}", flush=True)
+    done = 0
+    if a.resume and p_prog.exists():
+        done = int(json.loads(p_prog.read_text())["chunks_escritos"])
+        print(f"resuming at chunk {done:,}", flush=True)
 
     n_chunks = (len(seqs) + a.chunk - 1) // a.chunk
-    tope = min(n_chunks, a.hasta) if a.hasta else n_chunks
-    print(f"salida: {len(seqs):,} secuencias en {n_chunks:,} chunks de "
-          f"{a.chunk:,}; se escriben del {hecho} al {tope - 1}", flush=True)
+    last = min(n_chunks, a.until) if a.until else n_chunks
+    print(f"output: {len(seqs):,} sequences in {n_chunks:,} chunks of "
+          f"{a.chunk:,}; writing from {done} to {last - 1}", flush=True)
     t0 = time.time()
-    borrados_total = 0
-    for c in range(hecho, tope):
-        ini, fin = c * a.chunk, min((c + 1) * a.chunk, len(seqs))
-        bloque = seqs[ini:fin]
-        res = np.empty((len(bloque), W, DIM), dtype=np.float16)
-        puesto = np.zeros(len(bloque), dtype=bool)
-        for f in fuentes:
-            pendiente = np.flatnonzero(~puesto)
-            if not len(pendiente):
+    deleted_total = 0
+    for c in range(done, last):
+        start, end = c * a.chunk, min((c + 1) * a.chunk, len(seqs))
+        block = seqs[start:end]
+        res = np.empty((len(block), W, DIM), dtype=np.float16)
+        filled = np.zeros(len(block), dtype=bool)
+        for f in sources:
+            pending = np.flatnonzero(~filled)
+            if not len(pending):
                 break
-            pos = f.posiciones(bloque[pendiente])
-            hay = pos >= 0
-            if not hay.any():
+            pos = f.positions(block[pending])
+            present = pos >= 0
+            if not present.any():
                 continue
-            idx = pendiente[hay]
-            vista = np.empty((int(hay.sum()), W, DIM), dtype=np.float16)
-            f.lee(pos[hay], vista)
-            res[idx] = vista
-            puesto[idx] = True
-            if str(f.dir.resolve()) in borrables:
-                pb = f.libera_hasta(int(pos[hay].max()), a.retardo_chunks)
-                borrados_total += len(pb)
-        if not puesto.all():
+            idx = pending[present]
+            view = np.empty((int(present.sum()), W, DIM), dtype=np.float16)
+            f.read(pos[present], view)
+            res[idx] = view
+            filled[idx] = True
+            if str(f.dir.resolve()) in deletable:
+                gone = f.free_up_to(int(pos[present].max()), a.delay_chunks)
+                deleted_total += len(gone)
+        if not filled.all():
             raise SystemExit(
-                f"ABORTADO en el chunk {c}: {int((~puesto).sum()):,} secuencias "
-                f"que ninguna fuente tiene (p. ej. "
-                f"{bloque[~puesto][0].decode()}). Genera faltantes.txt antes de "
-                f"fusionar; no se ha borrado nada de este chunk.")
-        # Escritura atomica: nunca existe un chunk truncado con nombre bueno.
-        # Se escribe por descriptor y no por nombre, porque `np.save` le anade
-        # `.npy` a cualquier ruta que no acabe en `.npy` y dejaria el temporal
-        # como `...npy.partial.npy`, que el renombrado no encontraria.
+                f"ABORTED at chunk {c}: {int((~filled).sum()):,} sequences that "
+                f"no source holds (e.g. {block[~filled][0].decode()}). Generate "
+                f"faltantes.txt before merging; nothing of this chunk has been "
+                f"deleted.")
+        # Atomic writing: a truncated chunk never exists under the good name.
+        # It is written by descriptor and not by name, because `np.save` appends
+        # `.npy` to any path that does not end in `.npy` and would leave the
+        # temporary as `...npy.partial.npy`, which the rename would not find.
         p = out / f"chunk_{c:06d}_residues.npy"
         tmp = p.with_suffix(".npy.partial")
         with tmp.open("wb") as fh:
@@ -369,30 +373,30 @@ def cmd_fusionar(a) -> int:
         tmp.replace(p)
         p_seq = out / f"chunk_{c:06d}_seq.txt"
         tmp = p_seq.with_suffix(".txt.partial")
-        tmp.write_bytes(b"\n".join(bloque) + b"\n")
+        tmp.write_bytes(b"\n".join(block) + b"\n")
         tmp.replace(p_seq)
         p_prog.write_text(json.dumps({"chunks_escritos": c + 1,
-                                      "secuencias": int(fin),
-                                      "borrados": borrados_total}))
-        if (c + 1) % 20 == 0 or c + 1 == tope:
-            v = (fin - hecho * a.chunk) / max(time.time() - t0, 1e-9)
-            queda = (len(seqs) - fin) / max(v, 1e-9) / 3600
-            print(f"  chunk {c:06d} | {fin:,}/{len(seqs):,} | {v:,.0f} sec/s | "
-                  f"borrados {borrados_total:,} ficheros | quedan {queda:.1f} h",
+                                      "secuencias": int(end),
+                                      "borrados": deleted_total}))
+        if (c + 1) % 20 == 0 or c + 1 == last:
+            v = (end - done * a.chunk) / max(time.time() - t0, 1e-9)
+            left = (len(seqs) - end) / max(v, 1e-9) / 3600
+            print(f"  chunk {c:06d} | {end:,}/{len(seqs):,} | {v:,.0f} seq/s | "
+                  f"{deleted_total:,} files deleted | {left:.1f} h left",
                   flush=True)
 
     man = {
         "generado_por": "data_pipeline/scripts/embeddings/primary_structure/"
-                        "consolidate_embeddings.py fusionar",
+                        "consolidate_embeddings.py merge",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
-        "fuentes": [str(d) for d in a.fuente],
-        "borradas_a_medida": sorted(borrables),
-        "retardo_chunks": a.retardo_chunks,
+        "fuentes": [str(d) for d in a.source],
+        "borradas_a_medida": sorted(deletable),
+        "retardo_chunks": a.delay_chunks,
         "secuencias": int(len(seqs)),
-        "chunks": int(tope),
+        "chunks": int(last),
         "tam_chunk": int(a.chunk),
-        "ficheros_borrados": borrados_total,
+        "ficheros_borrados": deleted_total,
         "segundos": round(time.time() - t0, 1),
         "nota_eos": "la salida NO lleva chunk_*_eos.npy: el vector de </s> solo "
                     "servia para reconstruir el promedio historico, y esta "
@@ -400,7 +404,7 @@ def cmd_fusionar(a) -> int:
     }
     (out / "manifest_fusion.json").write_text(
         json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"DONE en {(time.time()-t0)/3600:.2f} h", flush=True)
+    print(f"DONE in {(time.time()-t0)/3600:.2f} h", flush=True)
     return 0
 
 
@@ -408,31 +412,31 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    i = sub.add_parser("inventario")
-    i.add_argument("--aumento", required=True, type=Path)
+    i = sub.add_parser("inventory")
+    i.add_argument("--augmented", required=True, type=Path)
     i.add_argument("--dataset", required=True, type=Path,
-                   help="sequences.txt del almacen del dataset completo, que es "
-                        "lo unico que trae VALIDATION y TEST")
-    i.add_argument("--fuente", action="append", required=True, type=Path)
+                   help="sequences.txt of the complete dataset's store, which is "
+                        "the only thing that brings VALIDATION and TEST")
+    i.add_argument("--source", action="append", required=True, type=Path)
     i.add_argument("--out", required=True, type=Path)
 
-    f = sub.add_parser("fusionar")
-    f.add_argument("--fuente", action="append", required=True, type=Path,
-                   help="por orden de preferencia")
+    f = sub.add_parser("merge")
+    f.add_argument("--source", action="append", required=True, type=Path,
+                   help="in order of preference")
     f.add_argument("--out", required=True, type=Path)
-    f.add_argument("--borrar", action="append", default=None, type=Path,
-                   help="fuentes que se borran a medida que se consumen; sin "
-                        "esto no se borra nada")
-    f.add_argument("--retardo-chunks", type=int, default=50,
-                   help="margen de seguridad antes de borrar, en chunks de la "
-                        "fuente (50 son unos 48 GB)")
+    f.add_argument("--delete", action="append", default=None, type=Path,
+                   help="sources deleted as they are consumed; without this "
+                        "nothing is deleted")
+    f.add_argument("--delay-chunks", type=int, default=50,
+                   help="safety margin before deleting, in chunks of the source "
+                        "(50 are some 48 GB)")
     f.add_argument("--chunk", type=int, default=20_000)
-    f.add_argument("--hasta", type=int, default=0,
-                   help="solo los primeros N chunks, para ensayar")
-    f.add_argument("--reanudar", action="store_true")
+    f.add_argument("--until", type=int, default=0,
+                   help="only the first N chunks, to rehearse")
+    f.add_argument("--resume", action="store_true")
 
     a = ap.parse_args()
-    return cmd_inventario(a) if a.cmd == "inventario" else cmd_fusionar(a)
+    return cmd_inventory(a) if a.cmd == "inventory" else cmd_merge(a)
 
 
 if __name__ == "__main__":
