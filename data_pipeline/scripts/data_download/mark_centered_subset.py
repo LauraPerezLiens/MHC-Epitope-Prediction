@@ -22,7 +22,7 @@ de la proteina.
 
 Con esto, el brazo centrado deja de necesitar una cadena de datos propia y pasa
 a ser **un filtro sobre la deslizante**, igual que los demas brazos de §0.16. Y
-como `augment_blosum62.py --metodo repo` es determinista —una variante por
+como `augment_blosum62.py --method repo` es determinista —una variante por
 posicion, con el sustituto de mayor score BLOSUM62— las variantes de un
 fragmento son las mismas secuencias venga de donde venga, de modo que los
 embeddings y el aumento de la deslizante sirven tal cual.

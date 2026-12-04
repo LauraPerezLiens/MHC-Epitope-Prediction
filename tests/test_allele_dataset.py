@@ -89,7 +89,7 @@ class AlleleDatasetToyCase(unittest.TestCase):
         cls.aug = cls.root / "aug"
         cls._run(AUGMENT, "--fragments", cls.root / "frag",
                  "--splits", cls.splits, "--out", cls.aug,
-                 "--metodo", "repo", "--format", "parquet")
+                 "--method", "repo", "--format", "parquet")
 
         # --- inventory: every sequence any table is going to ask for --------
         # The build only reads sequences.txt and the shape of chunk 0, never the

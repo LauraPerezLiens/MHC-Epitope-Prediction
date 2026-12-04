@@ -1,48 +1,48 @@
-"""Tests de preparacion de datos del pipeline VIGENTE.
+"""Data preparation tests of the CURRENT pipeline.
 
-Reducido el 27 nov 2026. Este fichero probaba ademas `data_splitting`,
-`data_shuffling`, `fetch_parent_proteins_fastas` y `check_group_splits`, cuyos
-scripts se borraron en la poda del commit b986ee1 sin actualizar los tests: la
-suite llevaba desde entonces con 15 de 18 tests en error, no por regresiones
-sino por probar codigo inexistente. Se conservan las dos clases cuyas
-dependencias siguen vivas.
+Trimmed on 27 Nov 2026. This file also tested `data_splitting`,
+`data_shuffling`, `fetch_parent_proteins_fastas` and `check_group_splits`,
+whose scripts were deleted in the pruning of commit b986ee1 without updating
+the tests: since then the suite had run with 15 of 18 tests in error, not
+because of regressions but because they tested code that no longer exists. The
+two classes whose dependencies are still alive are kept.
 """
 import unittest
 
 from data_pipeline.scripts.data_augmentation.augment_blosum62 import (
-    cargar_blosum62,
-    mejor_sustituto,
-    variantes_repo,
+    best_substitute,
+    load_blosum62,
+    repo_variants,
 )
 
 
 class AugmentationTests(unittest.TestCase):
-    """Metodo `repo` de augment_blosum62: determinista, una variante por posicion.
+    """Method `repo` of augment_blosum62: deterministic, one variant per position.
 
-    Sustituye a los tests de generate_blosum62_variants.py, retirado el 27 nov
-    2026. La logica es la misma; lo que cambia es que `variantes_repo` NO
-    incluye el original en su salida (lo escribe el llamador como fila 0) y
-    devuelve ademas la posicion mutada y los dos aminoacidos, para que la
-    relacion variante-original sea verificable sin realinear.
+    Replaces the tests of generate_blosum62_variants.py, retired on 27 Nov
+    2026. The logic is the same; what changes is that `repo_variants` does NOT
+    include the original in its output (the caller writes it as row 0) and also
+    returns the mutated position and the two amino acids, so the
+    variant-original relation is verifiable without realigning.
     """
 
     @classmethod
     def setUpClass(cls):
-        cls.best = mejor_sustituto(cargar_blosum62())
+        cls.best = best_substitute(load_blosum62())
 
     def test_known_highest_scoring_blosum_substitutions(self):
         self.assertEqual(
-            [v[0] for v in variantes_repo('ADW', self.best)],
+            [v[0] for v in repo_variants('ADW', self.best)],
             ['SDW', 'AEW', 'ADY'],
         )
 
     def test_one_substitution_per_position_and_metadata_matches(self):
         sequence = 'ACDEFGHIKLMNPQRSTVWYACDEF'
-        variants = variantes_repo(sequence, self.best)
+        variants = repo_variants(sequence, self.best)
         self.assertEqual(len(variants), 25)
         for position, (variant, pos, aa0, aa1, _) in enumerate(variants):
-            difieren = [i for i, (a, b) in enumerate(zip(sequence, variant)) if a != b]
-            self.assertEqual(difieren, [position])
+            differ = [i for i, (a, b) in enumerate(zip(sequence, variant)) if a != b]
+            self.assertEqual(differ, [position])
             self.assertEqual(pos, position)
             self.assertEqual(aa0, sequence[position])
             self.assertEqual(aa1, variant[position])
@@ -52,7 +52,6 @@ class AugmentationTests(unittest.TestCase):
     def test_substitution_never_returns_the_same_aminoacid(self):
         for aa in 'ACDEFGHIKLMNPQRSTVWY':
             self.assertNotEqual(self.best[aa], aa)
-
 
 
 class ClassificationTests(unittest.TestCase):
