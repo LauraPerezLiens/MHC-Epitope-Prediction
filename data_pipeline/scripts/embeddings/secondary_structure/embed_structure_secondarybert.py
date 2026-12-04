@@ -1,57 +1,62 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-embed_structure_secondarybert.py — SecondaryBERT POR RESIDUO sobre los fragmentos.
+embed_structure_secondarybert.py — SecondaryBERT PER RESIDUE over the fragments.
 
-PARA QUE
+Note on naming: the index column names (`secondary_structure`, `chunk`, `fila`)
+and the manifest keys stay in Spanish, because they name data written to disk
+and read back by `fragment_dataset.py`.
+
+WHAT FOR
 --------
-El brazo de estructura secundaria del cargador usa **3 canales one-hot** de
-C/H/E. Peticion de Laura del 25 nov: que SecondaryBERT sin mean pooling sea
-**otro brazo**, ademas del one-hot. Tiene razon, y conviene decir con precision
-qué compara cada uno, porque no es lo mismo.
+The loader's secondary-structure arm uses **3 one-hot channels** of C/H/E.
+Laura's request of 25 Nov: that SecondaryBERT without mean pooling be
+**another arm**, besides the one-hot. She is right, and it is worth saying
+precisely what each one compares, because they are not the same thing.
 
-> **El one-hot por residuo ya contiene TODA la informacion que SecondaryBERT
-> recibe.** Su entrada es exactamente la cadena de C/H/E, y 3 canales one-hot la
-> codifican sin pérdida. SecondaryBERT no puede, por tanto, añadir informacion:
-> solo una **recodificacion aprendida**. Esto NO era asi en el pipeline
-> historico, donde los dos iban promediados y promediar el one-hot deja solo 3
-> numeros —las fracciones de C/H/E—, que si destruye casi todo.
+> **The per-residue one-hot already contains ALL the information SecondaryBERT
+> receives.** Its input is exactly the C/H/E string, and 3 one-hot channels
+> encode it without loss. SecondaryBERT cannot, therefore, add information:
+> only a **learned recoding**. This was NOT the case in the historical
+> pipeline, where both went averaged and averaging the one-hot leaves only 3
+> numbers — the C/H/E fractions — which does destroy almost everything.
 >
-> **Y por eso este brazo es el que cierra bien la linea de §0.5.6.** Al brazo de
-> one-hot se le puede objetar que 3 canales sobre 21.507 features se ahogan, de
-> modo que un resultado nulo seria de escala y no de contenido. SecondaryBERT da
-> `w x 768` = 16.128 features, del mismo orden que las 21.504 de ProtT5: iguala
-> el peso de las dos modalidades en la entrada y elimina la objecion.
+> **And that is why this arm is the one that properly closes the line of
+> §0.5.6.** The one-hot arm can be objected to on the grounds that 3 channels
+> over 21,507 features drown, so a null result would be about scale and not
+> about content. SecondaryBERT gives `w x 768` = 16,128 features, of the same
+> order as ProtT5's 21,504: it matches the weight of the two modalities in the
+> input and removes the objection.
 
-DEDUPLICAR POR LA CADENA Q3, NO POR EL FRAGMENTO
------------------------------------------------
-Muchas secuencias distintas comparten estructura: **257.691 cadenas Q3 unicas
-para 2.210.409 fragmentos unicos en w21**, el 11,7 %. Como la entrada del modelo
-es solo la cadena Q3, se embebe una vez por cadena y se une por ella. Son **8,3
-GB en lugar de 71,3** en w21 y 16,6 en lugar de 74,3 en w25.
+DEDUPLICATE BY THE Q3 STRING, NOT BY THE FRAGMENT
+-------------------------------------------------
+Many different sequences share a structure: **257,691 unique Q3 strings for
+2,210,409 unique fragments in w21**, 11.7 %. Since the model's input is only the
+Q3 string, it is embedded once per string and joined by it. That is **8.3 GB
+instead of 71.3** in w21, and 16.6 instead of 74.3 in w25.
 
-De paso, el numero dice algo del dato: 8,6 fragmentos por cadena de estructura
-significa que Q3 es una descripcion muy gruesa de la ventana.
+In passing, the number says something about the data: 8.6 fragments per
+structure string means Q3 is a very coarse description of the window.
 
-EL PROMEDIO HISTORICO SE REPRODUCE EXACTAMENTE
-----------------------------------------------
-`generate_secondary_bert_embeddings.py:253` hace
-`last_hidden_state[:, 1:-1, :].mean(dim=1)`: promedio sobre los residuos
-**excluyendo `[CLS]` y `[SEP]`**. **Esto corrige §7.1, que afirmaba que la
-extraccion historica usaba `[CLS]` de la ultima capa.** No lo hacia. La
-consecuencia practica es buena: al contrario que con ProtT5 —donde el historico
-incluia el EOS en el promedio y por eso no se puede reproducir desde los
-residuos solos— aqui promediar el tensor por residuo da el vector historico sin
-aproximacion. El `[CLS]` se guarda aparte de todos modos, por si acaso.
+THE HISTORICAL AVERAGE IS REPRODUCED EXACTLY
+--------------------------------------------
+`generate_secondary_bert_embeddings.py:253` does
+`last_hidden_state[:, 1:-1, :].mean(dim=1)`: an average over the residues
+**excluding `[CLS]` and `[SEP]`**. **This corrects §7.1, which claimed the
+historical extraction used `[CLS]` of the last layer.** It did not. The
+practical consequence is a good one: unlike ProtT5 — where the historical code
+included the EOS in the average and that is why it cannot be reproduced from
+the residues alone — here averaging the per-residue tensor gives the historical
+vector with no approximation. `[CLS]` is stored separately anyway, just in case.
 
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    # en CPU, para no ocupar una tercera GPU mientras el entrenamiento usa dos
+    # on CPU, so as not to take a third GPU while training uses two
     $P -u data_pipeline/scripts/embeddings/secondary_structure/\\
 embed_structure_secondarybert.py \\
         --fragments data/fragments_w21_ss --out data/embeddings_sbert_w21 \\
-        --device cpu --hilos 24
+        --device cpu --threads 24
 """
 
 from __future__ import annotations
@@ -67,10 +72,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-MODELO = Path("model/secondary_bert")
+MODEL = Path("model/secondary_bert")
 DIM = 768
-# Los ids los fija el tokenizer del checkpoint; se verifican contra
-# tokenizer.json antes de usarlos, no se dan por buenos.
+# The ids are fixed by the checkpoint's tokenizer; they are verified against
+# tokenizer.json before being used, not taken on trust.
 CLS_ID, SEP_ID = 2, 3
 Q3_ID = {"C": 5, "H": 6, "E": 7}
 
@@ -82,9 +87,10 @@ def _git_commit(repo: Path) -> str | None:
         h = r.stdout.strip()
         if not h:
             return None
-        # §19 pide el commit Y el estado del repositorio: devolver el hash a
-        # secas con el arbol modificado senala un codigo que no es el que se
-        # ejecuto, y quien reproduzca desde ese commit no vera los cambios.
+        # §19 asks for the commit AND the state of the repository: returning the
+        # bare hash with a modified tree points at code that is not the code
+        # that ran, and whoever reproduces from that commit will not see the
+        # changes.
         s = subprocess.run(["git", "-C", str(repo), "status", "--porcelain",
                             "--untracked-files=no"],
                            capture_output=True, text=True, timeout=10)
@@ -93,22 +99,22 @@ def _git_commit(repo: Path) -> str | None:
         return None
 
 
-def verifica_vocabulario(model_dir: Path) -> None:
-    """Que los ids codificados coincidan con el tokenizer del checkpoint."""
+def verify_vocabulary(model_dir: Path) -> None:
+    """That the hard-coded ids match the checkpoint's tokenizer."""
     tk = json.loads((model_dir / "tokenizer.json").read_text())
     v = tk["model"]["vocab"]
-    esperado = {"[CLS]": CLS_ID, "[SEP]": SEP_ID, **Q3_ID}
-    malos = {k: (v.get(k), i) for k, i in esperado.items() if v.get(k) != i}
-    if malos:
-        raise SystemExit(f"ABORTADO: el tokenizer no coincide: {malos}")
-    print(f"  vocabulario verificado contra tokenizer.json: {esperado}")
+    expected = {"[CLS]": CLS_ID, "[SEP]": SEP_ID, **Q3_ID}
+    bad = {k: (v.get(k), i) for k, i in expected.items() if v.get(k) != i}
+    if bad:
+        raise SystemExit(f"ABORTED: the tokenizer does not match: {bad}")
+    print(f"  vocabulary verified against tokenizer.json: {expected}")
 
 
-def cadenas_unicas(frag_dir: Path) -> tuple[list[str], int, dict]:
-    """Cadenas Q3 unicas de los fragmentos con estructura, y la ventana."""
-    vistas: set[str] = set()
+def unique_strings(frag_dir: Path) -> tuple[list[str], int, dict]:
+    """Unique Q3 strings of the fragments with structure, and the window."""
+    seen: set[str] = set()
     w = None
-    filas = con_ss = 0
+    rows = with_ss = 0
     frags: set[str] = set()
     for f in sorted(frag_dir.rglob("fragments_ss.parquet")):
         d = pd.read_parquet(f, columns=["fragmento", "secondary_structure",
@@ -118,28 +124,28 @@ def cadenas_unicas(frag_dir: Path) -> tuple[list[str], int, dict]:
             if w is None:
                 w = v
             elif w != v:
-                raise SystemExit(f"ABORTADO: ventanas distintas ({w} y {v})")
-        filas += len(d)
+                raise SystemExit(f"ABORTED: different windows ({w} and {v})")
+        rows += len(d)
         d = d[d.ss_status == "ok"]
-        con_ss += len(d)
-        vistas.update(d.secondary_structure)
+        with_ss += len(d)
+        seen.update(d.secondary_structure)
         frags.update(d.fragmento)
-    malas = [s for s in list(vistas)[:2000] if len(s) != w or set(s) - set("CHE")]
-    if malas:
-        raise SystemExit(f"ABORTADO: cadenas Q3 invalidas: {malas[:3]}")
-    stats = {"filas": filas, "filas_con_ss": con_ss,
-             "fragmentos_unicos": len(frags), "cadenas_q3_unicas": len(vistas)}
-    return sorted(vistas), int(w), stats
+    bad = [s for s in list(seen)[:2000] if len(s) != w or set(s) - set("CHE")]
+    if bad:
+        raise SystemExit(f"ABORTED: invalid Q3 strings: {bad[:3]}")
+    stats = {"filas": rows, "filas_con_ss": with_ss,
+             "fragmentos_unicos": len(frags), "cadenas_q3_unicas": len(seen)}
+    return sorted(seen), int(w), stats
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fragments", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--model", type=Path, default=MODELO)
+    ap.add_argument("--model", type=Path, default=MODEL)
     ap.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
-    ap.add_argument("--hilos", type=int, default=0,
-                    help="hilos de torch en CPU; 0 deja el valor por omision")
+    ap.add_argument("--threads", type=int, default=0,
+                    help="torch threads on CPU; 0 leaves the default value")
     ap.add_argument("--batch", type=int, default=1024)
     ap.add_argument("--chunk", type=int, default=20_000)
     ap.add_argument("--force", action="store_true")
@@ -151,24 +157,24 @@ def main() -> int:
     repo = Path(__file__).resolve().parents[4]
     args.out.mkdir(parents=True, exist_ok=True)
     if args.device == "cuda" and not torch.cuda.is_available():
-        print("ERROR: sin CUDA", file=sys.stderr)
+        print("ERROR: no CUDA", file=sys.stderr)
         return 2
-    if args.hilos:
-        torch.set_num_threads(args.hilos)
-    print(f"dispositivo {args.device} | hilos torch {torch.get_num_threads()}",
+    if args.threads:
+        torch.set_num_threads(args.threads)
+    print(f"device {args.device} | torch threads {torch.get_num_threads()}",
           flush=True)
 
-    verifica_vocabulario(args.model)
-    seqs, w, stats = cadenas_unicas(args.fragments)
+    verify_vocabulary(args.model)
+    seqs, w, stats = unique_strings(args.fragments)
     if 2 + w > 30:
-        raise SystemExit(f"ABORTADO: {2+w} tokens y max_position_embeddings=30")
-    print(f"  filas {stats['filas']:,} | con estructura {stats['filas_con_ss']:,} | "
-          f"fragmentos unicos {stats['fragmentos_unicos']:,} | "
-          f"cadenas Q3 unicas {len(seqs):,} "
+        raise SystemExit(f"ABORTED: {2+w} tokens and max_position_embeddings=30")
+    print(f"  rows {stats['filas']:,} | with structure {stats['filas_con_ss']:,} | "
+          f"unique fragments {stats['fragmentos_unicos']:,} | "
+          f"unique Q3 strings {len(seqs):,} "
           f"({100*len(seqs)/stats['fragmentos_unicos']:.1f} %) | w={w}", flush=True)
 
-    # El indice se indexa por la CADENA Q3, no por el fragmento: es la clave de
-    # union del cargador.
+    # The index is keyed by the Q3 STRING, not by the fragment: it is the
+    # loader's join key.
     idx_p = args.out / "index.parquet"
     if args.force or not idx_p.exists():
         pd.DataFrame({
@@ -176,47 +182,47 @@ def main() -> int:
             "chunk": [i // args.chunk for i in range(len(seqs))],
             "fila": [i % args.chunk for i in range(len(seqs))],
         }).to_parquet(idx_p, index=False, compression="zstd")
-        print(f"  indice escrito: {idx_p}", flush=True)
+        print(f"  index written: {idx_p}", flush=True)
 
     mdl = BertModel.from_pretrained(args.model).to(args.device).eval()
     npar = sum(p.numel() for p in mdl.parameters())
-    print(f"  modelo cargado: {npar:,} parametros", flush=True)
+    print(f"  model loaded: {npar:,} parameters", flush=True)
 
     n_chunks = (len(seqs) + args.chunk - 1) // args.chunk
     t0 = time.time()
-    hechos = 0
+    done = 0
     for c in range(n_chunks):
         r_p = args.out / f"chunk_{c:06d}_residues.npy"
         l_p = args.out / f"chunk_{c:06d}_cls.npy"
         s_p = args.out / f"chunk_{c:06d}_seq.txt"
         if r_p.exists() and l_p.exists() and s_p.exists() and not args.force:
-            print(f"  [salta] chunk {c:06d}", flush=True)
+            print(f"  [skip] chunk {c:06d}", flush=True)
             continue
-        bloque = seqs[c * args.chunk:(c + 1) * args.chunk]
-        res = np.empty((len(bloque), w, DIM), dtype=np.float16)
-        cls = np.empty((len(bloque), DIM), dtype=np.float16)
+        block = seqs[c * args.chunk:(c + 1) * args.chunk]
+        res = np.empty((len(block), w, DIM), dtype=np.float16)
+        cls = np.empty((len(block), DIM), dtype=np.float16)
         with torch.no_grad():
-            for i in range(0, len(bloque), args.batch):
-                b = bloque[i:i + args.batch]
+            for i in range(0, len(block), args.batch):
+                b = block[i:i + args.batch]
                 ids = torch.tensor(
                     [[CLS_ID] + [Q3_ID[ch] for ch in s] + [SEP_ID] for s in b],
                     dtype=torch.long, device=args.device)
                 out = mdl(input_ids=ids,
                           attention_mask=torch.ones_like(ids)).last_hidden_state
-                # out[:, 0] es [CLS]; out[:, 1:1+w] son los residuos; el ultimo
-                # es [SEP]. El promedio de out[:, 1:-1] reproduce exactamente el
-                # vector del pipeline historico.
+                # out[:, 0] is [CLS]; out[:, 1:1+w] are the residues; the last
+                # one is [SEP]. The average of out[:, 1:-1] reproduces exactly
+                # the vector of the historical pipeline.
                 res[i:i + len(b)] = out[:, 1:1 + w].cpu().numpy()
                 cls[i:i + len(b)] = out[:, 0].cpu().numpy()
         if not np.isfinite(res).all():
-            raise SystemExit(f"ABORTADO: valores no finitos en el chunk {c}")
+            raise SystemExit(f"ABORTED: non-finite values in chunk {c}")
         np.save(r_p, res)
         np.save(l_p, cls)
-        s_p.write_text("\n".join(bloque))
-        hechos += len(bloque)
-        vel = hechos / (time.time() - t0)
-        print(f"  chunk {c:06d}: {len(bloque):,} cadenas | {vel:,.0f} cad/s | "
-              f"quedan ~{(len(seqs)-hechos)/vel/60:,.1f} min", flush=True)
+        s_p.write_text("\n".join(block))
+        done += len(block)
+        rate = done / (time.time() - t0)
+        print(f"  chunk {c:06d}: {len(block):,} strings | {rate:,.0f} str/s | "
+              f"~{(len(seqs)-done)/rate/60:,.1f} min left", flush=True)
 
     man_p = args.out / "manifest.json"
     man_p.write_text(json.dumps({
@@ -246,8 +252,8 @@ def main() -> int:
             "preentrenada ayuda, no si aporta informacion nueva"),
         "segundos": round(time.time() - t0, 1),
     }, indent=2, ensure_ascii=False))
-    print(f"\n{hechos:,} cadenas en {(time.time()-t0)/60:.1f} min\n"
-          f"Manifiesto: {man_p}\nDONE", flush=True)
+    print(f"\n{done:,} strings in {(time.time()-t0)/60:.1f} min\n"
+          f"Manifest: {man_p}\nDONE", flush=True)
     return 0
 
 
