@@ -161,25 +161,25 @@ python data_pipeline/scripts/embeddings/primary_structure/allele_dataset.py \
 
 # 3. the scaler, fitted on TRAIN only — AFTER the embeddings finish
 python data_pipeline/scripts/embeddings/primary_structure/compute_scaler.py \
-    --tabla data/training_table_w25_alelo_20261202_justo \
+    --table data/training_table_w25_alelo_20261202_justo \
     --out data/scalers_w25_alelo_20261202/scaler.npz
 
 # 4. training
 CUDA_VISIBLE_DEVICES=0 python neural_network/fragments/train_allele.py \
-    --tabla data/training_table_w25_alelo_20261202_justo \
+    --table data/training_table_w25_alelo_20261202_justo \
     --scaler data/scalers_w25_alelo_20261202/scaler.npz \
     --out results/w25_alelo_primary --epochs 12
 ```
 
 `--test` scores TEST once at the end, with the weights already chosen on
-VALIDATION. `--solo-chunks-presentes` restricts the run to the chunks already
+VALIDATION. `--only-present-chunks` restricts the run to the chunks already
 on disk, which is for trying the plumbing out while the embeddings generate —
 never for a result.
 
 ### Running the logistic regression and the MLP separately
 
-`--modelos` picks a subset: `--modelos lr lr_pseudo` for the two linear models,
-`--modelos mlp mlp_pseudo` for the two networks. Hyperparameters and
+`--models` picks a subset: `--models lr lr_pseudo` for the two linear models,
+`--models mlp mlp_pseudo` for the two networks. Hyperparameters and
 architecture are inherited from `train_fragments.py` unchanged — AdamW
 `lr 1e-3`, weight decay 0.01, dropout 0.30, batch 2048, patience 3, seed 42,
 `512 → 128 → 1` with LayerNorm and GELU — so the only thing that differs from
@@ -204,8 +204,8 @@ behind an arm of several hours.
 
 ```bash
 P=/home/nap/miniconda3/envs/nap_env/bin/python
-$P -u neural_network/fragments/queue_allele.py --brazos control --dry-run
-$P -u neural_network/fragments/queue_allele.py --brazos solo_lr solo_mlp
+$P -u neural_network/fragments/queue_allele.py --arms control --dry-run
+$P -u neural_network/fragments/queue_allele.py --arms only_lr only_mlp
 ```
 
 ### The augmented arm
@@ -235,7 +235,7 @@ merges them into a single sorted inventory first.
 Three columns make the relation to the control arm verifiable without
 realigning anything: `pos_original` (the implicit `group_id` — the original and
 its variants share it and are **not** independent observations), `es_original`
-and `pos_mutada`. `--solo-originales` filters the table down to the control
+and `pos_mutada`. `--only-originals` filters the table down to the control
 arm's rows, so the same table serves both runs.
 
 `tests/test_allele_dataset.py` checks the property that nothing else would

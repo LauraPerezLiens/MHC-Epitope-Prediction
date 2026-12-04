@@ -1,66 +1,67 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-cola.py — La matriz de brazos de §0.16, definida UNA vez, y su ejecucion por
-olas en dos GPU.
+queue_fragments.py — The arm matrix of §0.16, defined ONCE, and its execution in
+waves on two GPUs.
 
-POR QUE ESTE FICHERO EXISTE
----------------------------
-La matriz de w21 se lanzo el 25 de noviembre con una cola ad hoc que no estaba
-versionada y que **informaba `codigo 0` para brazos que habian terminado con un
-traceback** (los dos de la ola D, que cascaron al escribir `resultado.json`).
-Una cola que no ve los fallos es peor que el fallo: el registro dice que todo
-fue bien. Aqui el codigo de salida de cada brazo se comprueba, se registra y
-decide el codigo de salida de la cola entera.
+WHY THIS FILE EXISTS
+--------------------
+The w21 matrix was launched on 25 November with an ad hoc queue that was not
+version controlled and that **reported `code 0` for arms that had ended with a
+traceback** (the two of wave D, which crashed while writing `resultado.json`).
+A queue that does not see failures is worse than the failure: the record says
+everything went fine. Here the exit code of every arm is checked, recorded, and
+decides the exit code of the whole queue.
 
-La otra razon es que los brazos son **argumentos**, no datasets distintos
-(§0.16), de modo que la matriz es una tabla y la ventana es un parametro. La
-misma definicion sirve para entrenar w21, puntuar su TEST y correr w25.
+The other reason is that the arms are **arguments**, not different datasets
+(§0.16), so the matrix is a table and the window is a parameter. The same
+definition serves to train w21, score its TEST and run w25.
 
-LAS CINCO OLAS
+THE FIVE WAVES
 --------------
-  A  primary / primary_secondary, sin contradicciones   la referencia
-  B  las mismas CON contradicciones                     cuanto cuestan (§0.13)
-  C  primary_sbert, las dos                             SecondaryBERT por residuo
-  D  sbert / secondary por separado                     ablacion por modalidad
-  E  primary / primary_secondary al 50/50               el balanceo (§0.18.5)
+  A  primary / primary_secondary, without contradictions  the reference
+  B  the same ones WITH contradictions                    what they cost (§0.13)
+  C  primary_sbert, both                                  SecondaryBERT per residue
+  D  sbert / secondary separately                         ablation by modality
+  E  primary / primary_secondary at 50/50                 the balancing (§0.18.5)
 
-DOS MODOS
+TWO MODES
 ---------
-  `--modo entrenar`  entrena y elige epoca por AP de VALIDATION.
-  `--modo test`      NO entrena: carga los best_*.pt que ya estan en disco y
-                     puntua TEST con ellos (`--test-only`). Es lo que hace que
-                     puntuar TEST cueste minutos en lugar de repetir las ~11 h
-                     de entrenamiento por brazo.
+  `--mode train`  trains and picks the epoch by VALIDATION AP.
+  `--mode test`   does NOT train: loads the best_*.pt already on disk and
+                  scores TEST with them (`--test-only`). That is what makes
+                  scoring TEST cost minutes instead of repeating the ~11 h of
+                  training per arm.
 
-**TEST se puntua una vez y la configuracion se elige antes, en VALIDATION.**
-Puntuar los diez brazos en TEST es legitimo como tabla de ablacion, pero solo
-si la configuracion primaria ya estaba fijada: elegir a posteriori el mejor de
-los diez en TEST seria seleccionar sobre TEST por la puerta de atras (§0.18.2).
+**TEST is scored once and the configuration is chosen beforehand, on
+VALIDATION.** Scoring the ten arms on TEST is legitimate as an ablation table,
+but only if the primary configuration was already fixed: picking the best of
+the ten on TEST after the fact would be selecting on TEST through the back door
+(§0.18.2).
 
-USO
----
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u neural_network/fragments/cola.py --ventana 21 --modo test
-    $P -u neural_network/fragments/cola.py --ventana 25 --modo entrenar
-    $P -u neural_network/fragments/cola.py --ventana 21 --modo test --olas D
+    $P -u neural_network/fragments/queue_fragments.py --window 21 --mode test
+    $P -u neural_network/fragments/queue_fragments.py --window 25 --mode train
+    $P -u neural_network/fragments/queue_fragments.py --window 21 --mode test --waves D
 """
 from __future__ import annotations
 
 import argparse
-import json
+import os
 import subprocess
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 PY = "/home/nap/miniconda3/envs/nap_env/bin/python"
-ENTRENA = "neural_network/fragments/train_fragments.py"
+TRAINER = "neural_network/fragments/train_fragments.py"
 
-# (ola, sufijo del nombre, features, excluir contradictorios, frac_pos)
-MATRIZ = [
+# (wave, name suffix, features, exclude contradictory, frac_pos)
+MATRIX = [
     ("A", "primary_limpio",        "primary",           True,  None),
     ("A", "primsec_limpio",        "primary_secondary", True,  None),
     ("B", "primary_contra",        "primary",           False, None),
@@ -73,127 +74,130 @@ MATRIZ = [
     ("E", "primsec_limpio_5050",   "primary_secondary", True,  0.5),
 ]
 
-# Los brazos sin ProtT5 no llevan scaler (one-hot es 0/1 y SecondaryBERT sale
-# de un LayerNorm), y los que no usan SecondaryBERT no necesitan su tensor.
-SIN_PROTT5 = {"sbert", "secondary"}
-CON_SBERT = {"primary_sbert", "sbert"}
+# The arms without ProtT5 carry no scaler (one-hot is 0/1 and SecondaryBERT
+# comes out of a LayerNorm), and those that do not use SecondaryBERT do not
+# need its tensor.
+WITHOUT_PROTT5 = {"sbert", "secondary"}
+WITH_SBERT = {"primary_sbert", "sbert"}
 
 
-def comando(w: int, nombre: str, features: str, limpio: bool,
-            frac_pos: float | None, modo: str) -> list[str]:
-    out = f"results/w{w}_{nombre}"
-    cmd = [PY, "-u", ENTRENA,
+def command(w: int, name: str, features: str, clean: bool,
+            frac_pos: float | None, mode: str) -> list[str]:
+    out = f"results/w{w}_{name}"
+    cmd = [PY, "-u", TRAINER,
            "--fragments", f"data/fragments_w{w}_ss",
            "--embeddings", f"data/embeddings_prott5_w{w}",
            "--splits", f"data/splits_w{w}/splits.parquet",
            "--features", features, "--out", out]
-    if features not in SIN_PROTT5:
-        sufijo = "sin" if limpio else "con"
+    if features not in WITHOUT_PROTT5:
+        # The scaler file names stay in Spanish: they name files already on
+        # disk, written by compute_scaler.py.
+        suffix = "sin" if clean else "con"
         cmd += ["--scaler",
-                f"data/scalers_w{w}/scaler_{sufijo}_contradicciones.npz"]
-    if features in CON_SBERT:
+                f"data/scalers_w{w}/scaler_{suffix}_contradicciones.npz"]
+    if features in WITH_SBERT:
         cmd += ["--embeddings-sbert", f"data/embeddings_sbert_w{w}"]
-    if limpio:
+    if clean:
         cmd += ["--exclude-contradictory"]
     if frac_pos is not None:
         cmd += ["--frac-pos", str(frac_pos)]
-    cmd += ["--test-only"] if modo == "test" else []
+    cmd += ["--test-only"] if mode == "test" else []
     return cmd
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ventana", type=int, required=True, choices=(21, 25))
-    ap.add_argument("--modo", required=True, choices=("entrenar", "test"))
-    ap.add_argument("--olas", default="ABCDE",
-                    help="letras de las olas a correr, p. ej. AB o D")
+    ap.add_argument("--window", type=int, required=True, choices=(21, 25))
+    ap.add_argument("--mode", required=True, choices=("train", "test"))
+    ap.add_argument("--waves", default="ABCDE",
+                    help="letters of the waves to run, e.g. AB or D")
     ap.add_argument("--gpus", default="0,1",
-                    help="§0.0.4: dos como maximo, y una libre siempre")
+                    help="§0.0.4: two at most, and always one left free")
     ap.add_argument("--log", default=None)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
-    w = args.ventana
+    w = args.window
     gpus = [g.strip() for g in args.gpus.split(",") if g.strip()]
     if len(gpus) > 2:
-        print("ERROR: §0.0.4 limita a dos GPU", file=sys.stderr)
+        print("ERROR: §0.0.4 limits this to two GPUs", file=sys.stderr)
         return 2
 
-    brazos = [b for b in MATRIZ if b[0] in args.olas.upper()]
-    if not brazos:
-        print(f"ERROR: ninguna ola coincide con {args.olas!r}", file=sys.stderr)
+    arms = [a for a in MATRIX if a[0] in args.waves.upper()]
+    if not arms:
+        print(f"ERROR: no wave matches {args.waves!r}", file=sys.stderr)
         return 2
 
-    sufijo = "test" if args.modo == "test" else "train"
-    log = Path(args.log or f"logs/cola_w{w}_{sufijo}.log")
+    suffix = "test" if args.mode == "test" else "train"
+    log = Path(args.log or f"logs/cola_w{w}_{suffix}.log")
     log.parent.mkdir(parents=True, exist_ok=True)
 
-    if args.modo == "test":
-        faltan = [f"results/w{w}_{b[1]}" for b in brazos
-                  if not (RAIZ / f"results/w{w}_{b[1]}"
-                          / "best_mlp_residuo.pt").exists()]
-        if faltan:
-            print("ERROR: --modo test necesita los best_*.pt ya entrenados; "
-                  f"no estan en: {faltan}", file=sys.stderr)
+    if args.mode == "test":
+        missing = [f"results/w{w}_{a[1]}" for a in arms
+                   if not (ROOT / f"results/w{w}_{a[1]}"
+                           / "best_mlp_residuo.pt").exists()]
+        if missing:
+            print("ERROR: --mode test needs the best_*.pt already trained; "
+                  f"they are not in: {missing}", file=sys.stderr)
             return 2
 
-    def marca(texto: str) -> None:
-        linea = f"[{datetime.now():%H:%M:%S}] {texto}"
-        print(linea, flush=True)
+    def mark(text: str) -> None:
+        line = f"[{datetime.now():%H:%M:%S}] {text}"
+        print(line, flush=True)
         with log.open("a") as fh:
-            fh.write(linea + "\n")
+            fh.write(line + "\n")
 
-    marca(f"cola w{w} modo {args.modo} | olas {args.olas.upper()} | "
-          f"{len(brazos)} brazos | GPU {','.join(gpus)}")
+    mark(f"queue w{w} mode {args.mode} | waves {args.waves.upper()} | "
+         f"{len(arms)} arms | GPU {','.join(gpus)}")
 
-    pendientes = list(brazos)
-    corriendo: dict[str, tuple] = {}          # gpu -> (nombre, Popen, fh, t0)
-    resultados: list[tuple[str, int, float]] = []
+    pending = list(arms)
+    running: dict[str, tuple] = {}          # gpu -> (name, Popen, fh, t0)
+    results: list[tuple[str, int, float]] = []
 
-    while pendientes or corriendo:
+    while pending or running:
         for g in gpus:
-            if g in corriendo or not pendientes:
+            if g in running or not pending:
                 continue
-            ola, nombre, features, limpio, frac = pendientes.pop(0)
-            cmd = comando(w, nombre, features, limpio, frac, args.modo)
+            wave, name, features, clean, frac = pending.pop(0)
+            cmd = command(w, name, features, clean, frac, args.mode)
             if args.dry_run:
-                marca(f"[seco] ola {ola} GPU {g}: {' '.join(cmd)}")
-                resultados.append((f"w{w}_{nombre}", 0, 0.0))
+                mark(f"[dry] wave {wave} GPU {g}: {' '.join(cmd)}")
+                results.append((f"w{w}_{name}", 0, 0.0))
                 continue
-            p_log = Path(f"logs/{sufijo}_w{w}_{nombre}.log")
+            p_log = Path(f"logs/{suffix}_w{w}_{name}.log")
             fh = p_log.open("a")
             fh.write(f"\n===== {datetime.now().isoformat()} | {' '.join(cmd)}\n")
             fh.flush()
             proc = subprocess.Popen(
-                cmd, cwd=RAIZ, stdout=fh, stderr=subprocess.STDOUT,
-                env={**__import__("os").environ, "CUDA_VISIBLE_DEVICES": g})
-            corriendo[g] = (f"w{w}_{nombre}", proc, fh, time.time())
-            marca(f"ola {ola} GPU {g} -> w{w}_{nombre} (pid {proc.pid}, "
-                  f"log {p_log})")
+                cmd, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT,
+                env={**os.environ, "CUDA_VISIBLE_DEVICES": g})
+            running[g] = (f"w{w}_{name}", proc, fh, time.time())
+            mark(f"wave {wave} GPU {g} -> w{w}_{name} (pid {proc.pid}, "
+                 f"log {p_log})")
 
-        if not corriendo:
+        if not running:
             continue
         time.sleep(5)
-        for g, (nombre, proc, fh, t0) in list(corriendo.items()):
+        for g, (name, proc, fh, t0) in list(running.items()):
             rc = proc.poll()
             if rc is None:
                 continue
             fh.close()
-            del corriendo[g]
+            del running[g]
             mins = (time.time() - t0) / 60
-            resultados.append((nombre, rc, mins))
-            estado = "OK" if rc == 0 else f"FALLO codigo {rc}"
-            marca(f"GPU {g} <- {nombre}: {estado} | {mins:.1f} min")
+            results.append((name, rc, mins))
+            state = "OK" if rc == 0 else f"FAILED code {rc}"
+            mark(f"GPU {g} <- {name}: {state} | {mins:.1f} min")
 
-    fallos = [r for r in resultados if r[1] != 0]
-    marca(f"RESUMEN: {len(resultados) - len(fallos)}/{len(resultados)} OK"
-          + ("" if not fallos else
-             " | FALLARON: " + ", ".join(f"{n} (codigo {c})"
-                                         for n, c, _ in fallos)))
-    if fallos:
-        marca("COLA CON FALLOS")
+    failures = [r for r in results if r[1] != 0]
+    mark(f"SUMMARY: {len(results) - len(failures)}/{len(results)} OK"
+         + ("" if not failures else
+            " | FAILED: " + ", ".join(f"{n} (code {c})"
+                                      for n, c, _ in failures)))
+    if failures:
+        mark("QUEUE WITH FAILURES")
         return 1
-    marca(f"COLA w{w} {args.modo} COMPLETA")
+    mark(f"QUEUE w{w} {args.mode} COMPLETE")
     return 0
 
 

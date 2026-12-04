@@ -1,33 +1,38 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-resumen_test.py — La tabla de TEST de los brazos ya puntuados.
+summarize_test.py — The TEST table of the arms already scored.
 
-Deliberadamente separado de `resumen_entrenamiento.py`, que solo mira
-VALIDATION. Mezclar las dos particiones en un mismo CSV es la forma mas facil
-de citar dentro de seis meses un numero de TEST creyendo que era de VALIDATION,
-o al contrario. Cada fila lleva su columna `particion`.
+Deliberately kept apart from `summarize_training.py`, which only looks at
+VALIDATION. Mixing the two partitions in one CSV is the easiest way to quote a
+TEST number six months from now believing it was VALIDATION's, or the other way
+round. Every row carries its `particion` column.
 
-QUE IMPRIME
------------
-  1. La tabla de brazos x modelos en TEST (ROC-AUC, AP, lift).
-  2. **VALIDATION frente a TEST para el mismo modelo.** Es la comprobacion que
-     da sentido a haber elegido la epoca en VALIDATION: si TEST cae mucho por
-     debajo, la eleccion de epoca se habia ajustado al ruido de VALIDATION.
-  3. El efecto del mean pooling en TEST (`*_residuo` frente a `*_pooled`), que
-     es el control de §0.18.1.
-  4. Desglose por familia y por especie del modelo que se indique.
+WHAT IT PRINTS
+--------------
+  1. The arms x models table on TEST (ROC-AUC, AP, lift).
+  2. **VALIDATION against TEST for the same model.** This is the check that
+     gives meaning to having chosen the epoch on VALIDATION: if TEST falls well
+     below, the epoch choice had been fitted to VALIDATION's noise.
+  3. The effect of mean pooling on TEST (`*_residuo` against `*_pooled`), which
+     is the control of §0.18.1.
+  4. Breakdown by family and by species of the model given.
 
-**Puntuar los diez brazos en TEST es una tabla de ablacion legitima, pero la
-configuracion primaria tiene que haber quedado fijada antes, en VALIDATION.**
-Elegir a posteriori el mejor de los diez segun TEST seria seleccionar sobre
-TEST por la puerta de atras (§0.18.2). Esta herramienta no elige nada: informa.
+**Scoring the ten arms on TEST is a legitimate ablation table, but the primary
+configuration has to have been fixed beforehand, on VALIDATION.** Picking the
+best of the ten by TEST after the fact would be selecting on TEST through the
+back door (§0.18.2). This tool chooses nothing: it reports.
 
-USO
----
+Note on naming: the keys of `resultado.json` and the CSV column and file names
+stay in Spanish on purpose. They name data already written to disk by
+`train_fragments.py`, so renaming them here would only desynchronise the code
+from the files.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P neural_network/fragments/resumen_test.py results/w21_*
-    $P neural_network/fragments/resumen_test.py --modelo mlp_residuo results/w21_*
+    $P neural_network/fragments/summarize_test.py results/w21_*
+    $P neural_network/fragments/summarize_test.py --model mlp_residuo results/w21_*
 """
 from __future__ import annotations
 
@@ -38,19 +43,19 @@ from pathlib import Path
 
 import pandas as pd
 
-MODELOS = ["lr_pooled", "lr_residuo", "mlp_pooled", "mlp_residuo"]
+MODELS = ["lr_pooled", "lr_residuo", "mlp_pooled", "mlp_residuo"]
 
 
-def lee(d: Path) -> tuple[list[dict], list[dict]]:
-    """Devuelve (filas agregadas, filas de desglose) de un directorio."""
+def read(d: Path) -> tuple[list[dict], list[dict]]:
+    """Returns (aggregate rows, breakdown rows) of one directory."""
     p = d / "resultado.json"
     if not p.exists():
         return [], []
     r = json.loads(p.read_text())
     if not r.get("test"):
         return [], []
-    agg, des = [], []
-    for k in MODELOS:
+    agg, bd = [], []
+    for k in MODELS:
         t = r["test"].get(k)
         if not t:
             continue
@@ -68,91 +73,92 @@ def lee(d: Path) -> tuple[list[dict], list[dict]]:
             "test_precision": t.get("precision"),
             "val_roc_auc": v.get("roc_auc"), "val_ap": v.get("ap"),
         })
-        for por in ("familia", "especie"):
-            for g, s in t.get(f"por_{por}", {}).items():
-                des.append({"ejecucion": d.name, "modelo": k,
-                            "particion": "TEST", "por": por, "grupo": g,
-                            "n_test": s.get("n"),
-                            "test_prevalencia": s.get("prevalencia"),
-                            "test_roc_auc": s.get("roc_auc"),
-                            "test_ap": s.get("ap"),
-                            "test_lift": s.get("lift_ap")})
-    return agg, des
+        for by in ("familia", "especie"):
+            for g, s in t.get(f"por_{by}", {}).items():
+                bd.append({"ejecucion": d.name, "modelo": k,
+                           "particion": "TEST", "por": by, "grupo": g,
+                           "n_test": s.get("n"),
+                           "test_prevalencia": s.get("prevalencia"),
+                           "test_roc_auc": s.get("roc_auc"),
+                           "test_ap": s.get("ap"),
+                           "test_lift": s.get("lift_ap")})
+    return agg, bd
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("dirs", nargs="+")
-    ap.add_argument("--modelo", default="mlp_residuo",
-                    help="modelo para el desglose por familia y especie")
+    ap.add_argument("--model", default="mlp_residuo",
+                    help="model for the breakdown by family and species")
     args = ap.parse_args()
 
     dirs = [Path(d) for d in args.dirs]
-    agg, des = [], []
+    agg, bd = [], []
     for d in dirs:
-        a, s = lee(d)
+        a, s = read(d)
         agg += a
-        des += s
+        bd += s
     if not agg:
-        print("ningun directorio tiene TEST puntuado todavia "
-              "(resultado.json sin la clave 'test')")
+        print("no directory has TEST scored yet "
+              "(resultado.json without the 'test' key)")
         return 0
     A = pd.DataFrame(agg)
-    D = pd.DataFrame(des)
+    D = pd.DataFrame(bd)
 
-    print("######## TEST por brazo y modelo ########")
-    for val, etiqueta in (("test_roc_auc", "ROC-AUC"), ("test_ap", "AP")):
-        print(f"\n{etiqueta}:")
+    print("######## TEST per arm and model ########")
+    for val, label in (("test_roc_auc", "ROC-AUC"), ("test_ap", "AP")):
+        print(f"\n{label}:")
         print(A.pivot_table(index="ejecucion", columns="modelo", values=val)
-              .reindex(columns=MODELOS).round(4).to_string())
+              .reindex(columns=MODELS).round(4).to_string())
 
-    print("\n######## VALIDATION frente a TEST ########")
-    print("Si TEST cae claramente por debajo, la epoca se eligio sobre el "
-          "ruido de VALIDATION.\n")
+    print("\n######## VALIDATION against TEST ########")
+    print("If TEST falls clearly below, the epoch was chosen on VALIDATION's "
+          "noise.\n")
     cmp = A.assign(d_roc=A.test_roc_auc - A.val_roc_auc,
                    d_ap=A.test_ap - A.val_ap)
     print(cmp[["ejecucion", "modelo", "epoca_elegida_en_val", "val_roc_auc",
                "test_roc_auc", "d_roc", "val_ap", "test_ap", "d_ap"]]
           .round(4).to_string(index=False))
 
-    print("\n######## el control de mean pooling, en TEST ########")
-    print("`residuo` frente a `pooled`: mismos datos, misma particion, mismo "
-          "scaler y los mismos lotes, de modo que la diferencia aisla el "
-          "efecto de NO promediar las w posiciones (§0.18.1).")
+    print("\n######## the mean pooling control, on TEST ########")
+    print("`residuo` against `pooled`: same data, same partition, same scaler "
+          "and the same batches, so the difference isolates the effect of NOT "
+          "averaging the w positions (§0.18.1).")
     roc = A.pivot_table(index="ejecucion", columns="modelo",
                         values="test_roc_auc")
     ap_ = A.pivot_table(index="ejecucion", columns="modelo", values="test_ap")
-    for fam, res, pool in (("lr", "lr_residuo", "lr_pooled"),
-                           ("mlp", "mlp_residuo", "mlp_pooled")):
+    for family, res, pool in (("lr", "lr_residuo", "lr_pooled"),
+                              ("mlp", "mlp_residuo", "mlp_pooled")):
         if res not in roc.columns or pool not in roc.columns:
             continue
         t = pd.DataFrame({
-            "residuo ROC": roc[res], "pooled ROC": roc[pool],
+            "residue ROC": roc[res], "pooled ROC": roc[pool],
             "d ROC": roc[res] - roc[pool],
-            "residuo AP": ap_[res], "pooled AP": ap_[pool],
+            "residue AP": ap_[res], "pooled AP": ap_[pool],
             "d AP": ap_[res] - ap_[pool]})
-        print(f"\n{fam}:")
+        print(f"\n{family}:")
         print(t.round(4).to_string())
 
     if not D.empty:
-        sub = D[D.modelo == args.modelo]
-        for por in ("familia", "especie"):
-            s = sub[sub["por"] == por]
+        sub = D[D.modelo == args.model]
+        for by in ("familia", "especie"):
+            s = sub[sub["por"] == by]
             if s.empty:
                 continue
-            print(f"\n######## {args.modelo}: TEST por {por} ########")
+            print(f"\n######## {args.model}: TEST by {by} ########")
             t = s.pivot_table(index=["grupo", "n_test", "test_prevalencia"],
                               columns="ejecucion", values="test_roc_auc")
             print(t.round(4).sort_index(
                 level="n_test", ascending=False).to_string())
 
-    raiz = dirs[0].parent
-    A.to_csv(raiz / "resumen_TEST_agregado.csv", index=False)
-    D.to_csv(raiz / "resumen_TEST_desglosado.csv", index=False)
-    print(f"\nCSV: {raiz/'resumen_TEST_agregado.csv'}, "
-          f"{raiz/'resumen_TEST_desglosado.csv'}")
-    print("Estas metricas son de TEST, puntuado una vez con los pesos elegidos "
-          "en VALIDATION. La configuracion primaria se fijo antes de mirarlas.")
+    root = dirs[0].parent
+    A.to_csv(root / "resumen_TEST_agregado.csv", index=False)
+    D.to_csv(root / "resumen_TEST_desglosado.csv", index=False)
+    print(f"\nCSV: {root/'resumen_TEST_agregado.csv'}, "
+          f"{root/'resumen_TEST_desglosado.csv'}")
+    print("These metrics are TEST's, scored once with the weights chosen on "
+          "VALIDATION. The primary configuration was fixed before looking at "
+          "them.")
     return 0
 
 

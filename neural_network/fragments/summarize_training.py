@@ -1,17 +1,23 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-resumen_entrenamiento.py — Lee los `history.jsonl` y saca tablas legibles.
+summarize_training.py — Reads the `history.jsonl` files and prints readable tables.
 
-`history.jsonl` tiene una linea de JSON por epoca con las metricas completas de
-los cuatro modelos, incluido el desglose por familia y por especie. Es el
-registro que §19 exige, pero no se puede leer a ojo. Esto lo convierte en
-tablas por pantalla y en CSV.
+`history.jsonl` holds one JSON line per epoch with the complete metrics of the
+four models, breakdown by family and by species included. It is the record §19
+requires, but it cannot be read by eye. This turns it into on-screen tables and
+CSV files.
 
-USO
----
+Note on naming: the JSON keys (`epoca`, `segundos`, `perdida_train`,
+`prevalencia`, `por_familia`) and the CSV column and file names stay in
+Spanish on purpose. They name data already written to disk by
+`train_fragments.py`, so renaming them here would only desynchronise the code
+from the files.
+
+USAGE
+-----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u neural_network/fragments/resumen_entrenamiento.py \\
+    $P -u neural_network/fragments/summarize_training.py \\
         results/fragments_w21_primary_limpio results/fragments_w21_primsec_limpio
 """
 
@@ -23,23 +29,23 @@ from pathlib import Path
 
 import pandas as pd
 
-MODELOS = ["lr_residuo", "mlp_residuo", "lr_pooled", "mlp_pooled"]
+MODELS = ["lr_residuo", "mlp_residuo", "lr_pooled", "mlp_pooled"]
 
 
-def por_epoca(d: Path) -> pd.DataFrame:
-    filas = []
+def per_epoch(d: Path) -> pd.DataFrame:
+    rows = []
     p = d / "history.jsonl"
     if not p.exists():
         return pd.DataFrame()
-    for linea in p.read_text().splitlines():
-        if not linea.strip():
+    for line in p.read_text().splitlines():
+        if not line.strip():
             continue
-        r = json.loads(linea)
+        r = json.loads(line)
         if r.get("type") != "epoch_end":
             continue
-        for k in MODELOS:
+        for k in MODELS:
             v = r["validation"].get(k, {})
-            filas.append({
+            rows.append({
                 "ejecucion": d.name, "particion": "VALIDATION",
                 "epoca": r["epoca"],
                 "segundos": r.get("segundos"), "modelo": k,
@@ -54,36 +60,37 @@ def por_epoca(d: Path) -> pd.DataFrame:
                 "val_prevalencia": round(v.get("prevalencia", float("nan")), 6),
                 "n_val": v.get("n"),
             })
-    return pd.DataFrame(filas)
+    return pd.DataFrame(rows)
 
 
-def desglose(d: Path, por: str) -> pd.DataFrame:
-    """Desglose de la ULTIMA epoca registrada, por familia o por especie."""
+def breakdown(d: Path, by: str) -> pd.DataFrame:
+    """Breakdown of the LAST recorded epoch, by family or by species."""
     p = d / "history.jsonl"
     if not p.exists():
         return pd.DataFrame()
-    ultimo = None
-    for linea in p.read_text().splitlines():
-        if linea.strip():
-            r = json.loads(linea)
+    last = None
+    for line in p.read_text().splitlines():
+        if line.strip():
+            r = json.loads(line)
             if r.get("type") == "epoch_end":
-                ultimo = r
-    if ultimo is None:
+                last = r
+    if last is None:
         return pd.DataFrame()
-    filas = []
-    for k in MODELOS:
-        for grupo, v in ultimo["validation"].get(k, {}).get(f"por_{por}", {}).items():
-            # `particion` va explicita en cada fila a proposito: estas metricas
-            # son de VALIDATION y TEST esta congelado (§13.9). Sin la columna,
-            # un CSV suelto dentro de dos semanas no dice de que particion es.
-            filas.append({"ejecucion": d.name, "particion": "VALIDATION",
-                          "epoca": ultimo["epoca"],
-                          "modelo": k, por: grupo, "n_val": v.get("n"),
-                          "val_prevalencia": round(v.get("prevalencia", float("nan")), 6),
-                          "val_roc_auc": round(v.get("roc_auc", float("nan")), 6),
-                          "val_ap": round(v.get("ap", float("nan")), 6),
-                          "val_lift": round(v.get("lift_ap", float("nan")), 4)})
-    return pd.DataFrame(filas)
+    rows = []
+    for k in MODELS:
+        for group, v in last["validation"].get(k, {}).get(f"por_{by}", {}).items():
+            # `particion` is written out on every row on purpose: these metrics
+            # are VALIDATION's and TEST is frozen (§13.9). Without the column, a
+            # stray CSV two weeks from now does not say which partition it is
+            # from.
+            rows.append({"ejecucion": d.name, "particion": "VALIDATION",
+                         "epoca": last["epoca"],
+                         "modelo": k, by: group, "n_val": v.get("n"),
+                         "val_prevalencia": round(v.get("prevalencia", float("nan")), 6),
+                         "val_roc_auc": round(v.get("roc_auc", float("nan")), 6),
+                         "val_ap": round(v.get("ap", float("nan")), 6),
+                         "val_lift": round(v.get("lift_ap", float("nan")), 4)})
+    return pd.DataFrame(rows)
 
 
 def main() -> int:
@@ -91,38 +98,38 @@ def main() -> int:
     if not dirs:
         print(__doc__)
         return 2
-    ep = pd.concat([por_epoca(d) for d in dirs], ignore_index=True)
+    ep = pd.concat([per_epoch(d) for d in dirs], ignore_index=True)
     if ep.empty:
-        print("todavia no hay ninguna epoca cerrada")
+        print("no epoch has been closed yet")
         return 0
 
-    for ejec, sub in ep.groupby("ejecucion"):
-        print(f"\n######## {ejec} ########")
+    for run, sub in ep.groupby("ejecucion"):
+        print(f"\n######## {run} ########")
         t = sub.pivot_table(index="epoca", columns="modelo",
                             values=["val_ap", "val_roc_auc"])
-        print("\nAP y ROC-AUC de VALIDATION por epoca:")
+        print("\nVALIDATION AP and ROC-AUC per epoch:")
         print(t.round(4).to_string())
-        print("\nmejor epoca por modelo (por AP de VALIDATION):")
-        mej = sub.loc[sub.groupby("modelo").val_ap.idxmax()]
-        print(mej[["modelo", "epoca", "val_ap", "val_roc_auc", "val_lift",
-                   "val_mcc", "val_recall", "val_especificidad",
-                   "val_prevalencia"]].to_string(index=False))
+        print("\nbest epoch per model (by VALIDATION AP):")
+        best = sub.loc[sub.groupby("modelo").val_ap.idxmax()]
+        print(best[["modelo", "epoca", "val_ap", "val_roc_auc", "val_lift",
+                    "val_mcc", "val_recall", "val_especificidad",
+                    "val_prevalencia"]].to_string(index=False))
 
-    for por in ("familia", "especie"):
-        dg = pd.concat([desglose(d, por) for d in dirs], ignore_index=True)
-        if dg.empty:
+    for by in ("familia", "especie"):
+        bd = pd.concat([breakdown(d, by) for d in dirs], ignore_index=True)
+        if bd.empty:
             continue
-        print(f"\n######## desglose por {por}, ultima epoca ########")
-        for ejec, sub in dg.groupby("ejecucion"):
-            print(f"\n--- {ejec} ---")
-            t = sub.pivot_table(index=[por, "n_val", "val_prevalencia"],
+        print(f"\n######## breakdown by {by}, last epoch ########")
+        for run, sub in bd.groupby("ejecucion"):
+            print(f"\n--- {run} ---")
+            t = sub.pivot_table(index=[by, "n_val", "val_prevalencia"],
                                 columns="modelo", values="val_roc_auc")
             print(t.round(4).sort_values("n_val", ascending=False).to_string())
-        dg.to_csv(dirs[0].parent / f"resumen_VALIDATION_por_{por}.csv", index=False)
+        bd.to_csv(dirs[0].parent / f"resumen_VALIDATION_por_{by}.csv", index=False)
 
     ep.to_csv(dirs[0].parent / "resumen_VALIDATION_por_epoca.csv", index=False)
-    print("\nTODAS estas metricas son de VALIDATION. TEST sigue congelado y solo "
-          "se puntua con --test, una vez, con la configuracion ya elegida (§13.9).")
+    print("\nALL of these metrics are VALIDATION's. TEST stays frozen and is only "
+          "scored with --test, once, with the configuration already chosen (§13.9).")
     print(f"CSV: {dirs[0].parent/'resumen_VALIDATION_por_epoca.csv'}, "
           f"{dirs[0].parent/'resumen_VALIDATION_por_familia.csv'}, "
           f"{dirs[0].parent/'resumen_VALIDATION_por_especie.csv'}")

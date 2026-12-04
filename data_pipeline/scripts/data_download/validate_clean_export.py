@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-validar_clean.py — Revision del export limpio antes de generar fragmentos.
+validate_clean_export.py — Revision del export limpio antes de generar fragmentos.
 
 Comprueba, familia a familia y para los dos endpoints, que el dataset limpio
 cumple lo que su manifiesto declara. Es la revision que Laura pidio el 27 nov
@@ -48,7 +48,7 @@ exacto de fallos de cada una, no un OK global.
 USO
 ---
     P=/home/nap/miniconda3/envs/nap_env/bin/python
-    $P -u data_pipeline/scripts/iedb_verification_20261124/validar_clean.py \\
+    $P -u data_pipeline/scripts/data_download/validate_clean_export.py \\
         --clean data/data_raw_full_20261126_clean \\
         --proteins data/parent_proteins_20261127/parent_proteins.parquet
 """
