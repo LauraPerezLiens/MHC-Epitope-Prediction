@@ -138,19 +138,41 @@ class Source:
     would produce a `FileNotFoundError` halfway through a merge of hours.
     """
 
-    def __init__(self, d: Path) -> None:
+    def __init__(self, d: Path, whole_chunks: bool = False) -> None:
         self.dir = Path(d)
+        self.whole_chunks = bool(whole_chunks)
         self.seqs = inventory_of(self.dir / "sequences.txt")
-        c0 = self.dir / "chunk_000000_residues.npy"
-        if not c0.exists():
-            raise SystemExit(f"ABORTED: {self.dir} has no chunk 0")
-        shape = np.load(c0, mmap_mode="r").shape
-        if shape[1:] != (W, DIM):
-            raise SystemExit(f"ABORTED: {c0} has shape {shape}, expected "
-                             f"(n, {W}, {DIM})")
-        self.size = int(shape[0])
         self.chunks = {int(p.name[6:12]) for p in
                        self.dir.glob("chunk_*_residues.npy")}
+        if not self.chunks:
+            raise SystemExit(f"ABORTED: {self.dir} has no chunk left")
+        # The size is read from the LOWEST chunk present, never from chunk 0:
+        # with `--delete` the store is consumed from the beginning, so on a
+        # `--resume` chunk 0 is long gone. Reading chunk 0 was the bug that
+        # made the resume of 9 Dec abort after 310 source chunks deleted.
+        lo, hi = min(self.chunks), max(self.chunks)
+        c = self.dir / f"chunk_{lo:06d}_residues.npy"
+        shape = np.load(c, mmap_mode="r").shape
+        if shape[1:] != (W, DIM):
+            raise SystemExit(f"ABORTED: {c} has shape {shape}, expected "
+                             f"(n, {W}, {DIM})")
+        size = int(shape[0])
+        n = (len(self.seqs) + size - 1) // size
+        if lo == hi and lo > 0 and hi >= n:
+            # The only chunk left is the store's last one and it is short, so
+            # its rows are not the size: solve the size from the inventory.
+            rest = len(self.seqs) - size
+            if rest <= 0 or rest % lo:
+                raise SystemExit(f"ABORTED: {self.dir} has only chunk {lo} "
+                                 f"left and its size cannot be deduced from "
+                                 f"an inventory of {len(self.seqs):,}")
+            size = rest // lo
+            n = (len(self.seqs) + size - 1) // size
+        if hi >= n:
+            raise SystemExit(f"ABORTED: {self.dir} has chunk {hi} but its "
+                             f"inventory of {len(self.seqs):,} in chunks of "
+                             f"{size:,} only reaches chunk {n - 1}")
+        self.size = size
         self.open: tuple[int, np.ndarray] | None = None
         self.deleted_up_to = -1
 
@@ -176,13 +198,35 @@ class Source:
         return pos
 
     def read(self, pos: np.ndarray, dst: np.ndarray) -> None:
-        """The vectors of `pos` (sorted) into `dst`, chunk by chunk."""
+        """The vectors of `pos` (sorted) into `dst`, chunk by chunk.
+
+        The rows are gathered from a memmap, which is the DEFAULT because it was
+        measured to be the faster of the two on this pool. `--read-whole-chunks`
+        reads each chunk whole into RAM instead, and the reasoning that looked
+        obvious is written here because the measurement refuted it:
+
+          in isolation, reading a chunk whole runs at 503 MB/s and gathering
+          scattered rows through a memmap at 75 MB/s, so reading all of it
+          should win as soon as a seventh of it is needed
+
+        Measured end to end, whole chunks gave **33 s per output chunk and the
+        memmap 28 s**. The premise was wrong: `data` is a **raidz1 of four
+        spinning disks**, and the merge keeps three read streams and one write
+        stream open at once. `zpool iostat` during the merge gives **32 MB/s
+        reading and 26 MB/s writing**, a fifteenth of the isolated figure: the
+        cost is the heads seeking between four places, not the access pattern,
+        and reading more bytes per chunk only makes it worse.
+
+        **The conclusion is about the merge, not about this function: 34 TB of
+        mixed I/O on this pool is some 5 days, and no read strategy fixes it.**
+        """
         ch = pos // self.size
         for c in np.unique(ch):
             where = np.flatnonzero(ch == c)
             if self.open is None or self.open[0] != int(c):
-                self.open = (int(c), np.load(
-                    self.dir / f"chunk_{int(c):06d}_residues.npy", mmap_mode="r"))
+                a = np.load(self.dir / f"chunk_{int(c):06d}_residues.npy",
+                            mmap_mode="r")
+                self.open = (int(c), np.asarray(a) if self.whole_chunks else a)
             dst[where] = self.open[1][pos[where] % self.size]
 
     def free_up_to(self, pos: int, delay: int) -> list[Path]:
@@ -308,7 +352,7 @@ def cmd_merge(a) -> int:
     repo = Path(__file__).resolve().parents[4]
     out = Path(a.out)
     seqs = inventory_of(out / "sequences.txt")
-    sources = [Source(Path(d)) for d in a.source]
+    sources = [Source(Path(d), a.read_whole_chunks) for d in a.source]
     deletable = {str(Path(d).resolve()) for d in (a.delete or [])}
     for f in sources:
         mark = " (will be deleted as it goes)" if str(f.dir.resolve()) in deletable else ""
@@ -393,6 +437,8 @@ def cmd_merge(a) -> int:
         "fuentes": [str(d) for d in a.source],
         "borradas_a_medida": sorted(deletable),
         "retardo_chunks": a.delay_chunks,
+        "lectura": "chunk completo cacheado en RAM" if a.read_whole_chunks
+                   else "filas recogidas desde memmap",
         "secuencias": int(len(seqs)),
         "chunks": int(last),
         "tam_chunk": int(a.chunk),
@@ -434,6 +480,12 @@ def main() -> int:
     f.add_argument("--until", type=int, default=0,
                    help="only the first N chunks, to rehearse")
     f.add_argument("--resume", action="store_true")
+    f.add_argument("--read-whole-chunks", action="store_true",
+                   help="read each source chunk whole into RAM instead of "
+                        "gathering its rows from a memmap. Measured SLOWER on "
+                        "this pool (33 s versus 28 s per output chunk); it is "
+                        "kept to be able to repeat the comparison on a pool "
+                        "where seeking is not the bottleneck")
 
     a = ap.parse_args()
     return cmd_inventory(a) if a.cmd == "inventory" else cmd_merge(a)
