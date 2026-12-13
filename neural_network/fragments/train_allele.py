@@ -5,25 +5,46 @@ train_allele.py — LR and MLP on per-residue primary structure, with the allele
 
 WHAT IT TRAINS
 --------------
-A single pass over the data trains **four models**, and all four see exactly the
+A single pass over the data trains **six models**, and all six see exactly the
 same batches in the same order:
 
   `lr`         Linear(w*1024 -> 1)                       the plain LR
-  `lr_pseudo`  Linear(w*1024 + 714 -> 1)                 LR with the allele
+  `lr_pseudo`  Linear(w*1024 + 714 -> 1)                 LR, allele as groove
+  `lr_onehot`  Linear(w*1024 + 351 -> 1)                 LR, allele as one-hot
   `mlp`        w*1024 -> 512 -> 128 -> 1                 the historical shape
-  `mlp_pseudo` w*1024 -> 512 -> 128, concat 714 -> 1     MLP with the allele
+  `mlp_pseudo` w*1024 -> 512 -> 128, concat 714 -> 1     MLP, allele as groove
+  `mlp_onehot` w*1024 -> 512 -> 128, concat 351 -> 1     MLP, allele as one-hot
 
-`mlp_pseudo`'s shape is the one Laura asked for: **the pseudosequence enters
-concatenated to the penultimate layer**, not at the input. That is late fusion:
-the two hidden layers summarise the peptide without seeing the allele, and the
-final decision combines that 128-dimensional summary with the groove's 714.
+The shape is the one Laura asked for: **the allele enters concatenated to the
+penultimate layer**, not at the input. That is late fusion: the two hidden
+layers summarise the peptide without seeing the allele, and the final decision
+combines that 128-dimensional summary with the allele vector.
 
-Training the four together is not about saving lines: **the bottleneck is I/O,
-not the GPU**. One epoch reads the embedding store once, 804 GB, while the
-forward and backward passes are a few seconds of a 3090 per 2,048 examples. And
-it makes the comparison far tighter than four independent runs would: **the
-difference between `mlp` and `mlp_pseudo` isolates the effect of adding the
-allele, and nothing else.**
+TWO WAYS OF WRITING THE ALLELE, AND WHAT SEPARATES THEM
+-------------------------------------------------------
+`*_pseudo` writes the allele as its **34-position groove** over 21 letters. Two
+alleles with the same pseudosequence are the same input — 351 labels give 316
+distinct grooves — which is exactly what makes the method pan-specific: an
+allele never seen in TRAIN is interpolated by groove similarity.
+
+`*_onehot` writes it as **one column per label**, 351 of them, which Laura asked
+for on 13 Dec 2026 as the first arm. It tells apart the 32 groups that share a
+groove, and it can represent anything particular to an allele's identity that
+the 34 positions do not capture. The cost is the mirror image: **it says nothing
+about an allele absent from TRAIN**, and 97 of the 351 labels carry fewer than
+1,000 rows, 4 of them none. Among the 351 there are also 17 laboratory mutants
+(`HLA-A*02:01 K66A mutant` and the like), which here are columns of their own.
+
+Neither is a sanity check of the other: they answer different questions, and
+training them in the same pass is what makes the difference between them
+attributable to the encoding and to nothing else.
+
+Training all six together is not about saving lines: **the bottleneck is I/O,
+not the GPU**. One epoch reads the embedding store once, while the forward and
+backward passes are a few seconds of a 3090 per 2,048 examples. And it makes the
+comparison far tighter than separate runs would: **the difference between `mlp`,
+`mlp_pseudo` and `mlp_onehot` isolates the effect of the allele and of how it is
+written, and nothing else.**
 
 WHY THIS PAIR OF CONTROLS, AND NOT ANOTHER
 ------------------------------------------
@@ -88,55 +109,76 @@ sys.path.insert(0, str(ROOT / "data_pipeline/scripts/embeddings/primary_structur
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from allele_dataset import AA, AlleleDataset, DIM_PROTT5  # noqa: E402
-from train_fragments import _git_commit, _sha256, metrics  # noqa: E402
+from training_common import _git_commit, _sha256, metrics  # noqa: E402
 
 
-def build_models(nn, flat_dim: int, pseudo_dim: int, dropout: float):
-    """The four models. `mlp_pseudo` needs its own class: it is not sequential."""
+def build_models(nn, flat_dim: int, pseudo_dim: int, onehot_dim: int,
+                 dropout: float, hidden: tuple[int, ...] = (512, 128)):
+    """The six models. Those with the allele need their own class: the allele
+    vector is concatenated, so they are not sequential.
 
-    class MlpPseudo(nn.Module):
-        """512 -> 128 over the peptide, and the groove enters the last layer."""
+    `hidden` is the body's shape. The default is the historical 512 -> 128, so
+    that a run keeps comparing with the earlier ones; Laura's target of 13 Dec
+    2026 is **512 -> 256 -> 128 with the allele one-hot concatenated after**,
+    which is `--hidden 512 256 128`.
+    """
 
-        def __init__(self) -> None:
+    def body_layers(dims):
+        layers, prev = [], flat_dim
+        for d in dims:
+            layers += [nn.Linear(prev, d), nn.LayerNorm(d), nn.GELU(),
+                       nn.Dropout(dropout)]
+            prev = d
+        return layers, prev
+
+    class MlpAllele(nn.Module):
+        """The body over the peptide, and the allele enters the last layer."""
+
+        def __init__(self, extra: int) -> None:
             super().__init__()
-            self.body = nn.Sequential(
-                nn.Linear(flat_dim, 512), nn.LayerNorm(512), nn.GELU(),
-                nn.Dropout(dropout),
-                nn.Linear(512, 128), nn.LayerNorm(128), nn.GELU(),
-                nn.Dropout(dropout))
-            self.head = nn.Linear(128 + pseudo_dim, 1)
+            layers, last = body_layers(hidden)
+            self.body = nn.Sequential(*layers)
+            self.head = nn.Linear(last + extra, 1)
 
         def forward(self, x):
-            peptide, groove = x
-            return self.head(torch.cat([self.body(peptide), groove], dim=1))
+            peptide, allele = x
+            return self.head(torch.cat([self.body(peptide), allele], dim=1))
 
     class Concat(nn.Module):
         """For the LR with allele: concatenate and apply a single linear layer."""
 
-        def __init__(self) -> None:
+        def __init__(self, extra: int) -> None:
             super().__init__()
-            self.linear = nn.Linear(flat_dim + pseudo_dim, 1)
+            self.linear = nn.Linear(flat_dim + extra, 1)
 
         def forward(self, x):
             return self.linear(torch.cat(x, dim=1))
 
     def mlp(d):
-        return nn.Sequential(
-            nn.Linear(d, 512), nn.LayerNorm(512), nn.GELU(), nn.Dropout(dropout),
-            nn.Linear(512, 128), nn.LayerNorm(128), nn.GELU(), nn.Dropout(dropout),
-            nn.Linear(128, 1))
+        """The same body, with no allele: its control."""
+        layers, prev = [], d
+        for h in hidden:
+            layers += [nn.Linear(prev, h), nn.LayerNorm(h), nn.GELU(),
+                       nn.Dropout(dropout)]
+            prev = h
+        return nn.Sequential(*layers, nn.Linear(prev, 1))
 
     return {"lr": nn.Linear(flat_dim, 1),
-            "lr_pseudo": Concat(),
+            "lr_pseudo": Concat(pseudo_dim),
+            "lr_onehot": Concat(onehot_dim),
             "mlp": mlp(flat_dim),
-            "mlp_pseudo": MlpPseudo()}
+            "mlp_pseudo": MlpAllele(pseudo_dim),
+            "mlp_onehot": MlpAllele(onehot_dim)}
 
 
-# The models that receive the (peptide, groove) tuple instead of one tensor.
+# The models that receive a (peptide, allele) tuple instead of one tensor, and
+# which of the two allele encodings each one gets.
 WITH_PSEUDO = ("lr_pseudo", "mlp_pseudo")
+WITH_ONEHOT = ("lr_onehot", "mlp_onehot")
+WITH_ALLELE = WITH_PSEUDO + WITH_ONEHOT
 
 # The order of the docstring's table, and the one `--models` uses.
-MODELS = ("lr", "lr_pseudo", "mlp", "mlp_pseudo")
+MODELS = ("lr", "lr_pseudo", "lr_onehot", "mlp", "mlp_pseudo", "mlp_onehot")
 
 
 def breakdown(key: np.ndarray, names: list[str] | None, idx: np.ndarray,
@@ -177,11 +219,14 @@ def main() -> int:
                           "ONLY")
     ap_.add_argument("--out", required=True, type=Path)
     ap_.add_argument("--no-pseudo", action="store_true",
-                     help="only the two models without the allele, for a quick "
-                          "pass")
+                     help="drop the two models that take the allele as its "
+                          "34-position groove")
+    ap_.add_argument("--no-onehot", action="store_true",
+                     help="drop the two models that take the allele as a "
+                          "one-hot over the 351 labels")
     ap_.add_argument("--models", nargs="*", default=None, choices=MODELS,
                      help="subset to train, e.g. `--models lr lr_pseudo` for "
-                          "the logistic regression alone. Default is all four, "
+                          "the logistic regression alone. Default is all six, "
                           "in ONE pass: it costs almost the same (I/O is the "
                           "bottleneck) and guarantees they see the same "
                           "batches in the same order, so a comparison between "
@@ -191,6 +236,13 @@ def main() -> int:
     ap_.add_argument("--lr", type=float, default=1e-3)
     ap_.add_argument("--weight-decay", type=float, default=0.01)
     ap_.add_argument("--dropout", type=float, default=0.30)
+    ap_.add_argument("--hidden", nargs="+", type=int, default=[512, 128],
+                     metavar="N",
+                     help="the body's shape. Default 512 128, the historical "
+                          "one, so a run keeps comparing with the earlier "
+                          "ones. Laura's target of 13 Dec 2026 is "
+                          "`--hidden 512 256 128`, with the allele one-hot "
+                          "concatenated after the last hidden layer")
     ap_.add_argument("--frac-pos", type=float, default=None,
                      help="balance TRAIN to this fraction of positives, by "
                           "subsampling and without repeating; does NOT touch "
@@ -202,6 +254,10 @@ def main() -> int:
     ap_.add_argument("--patience", type=int, default=3)
     ap_.add_argument("--seed", type=int, default=42)
     ap_.add_argument("--chunks-in-memory", type=int, default=12)
+    ap_.add_argument("--memmap-chunks", action="store_true",
+                     help="leave the TRAIN chunks as a memmap instead of "
+                          "reading them whole into RAM; measured 11x slower "
+                          "on this pool, it is only for when RAM is scarce")
     ap_.add_argument("--max-batches", type=int, default=0,
                      help="cut the epoch short, for testing")
     ap_.add_argument("--test", action="store_true",
@@ -213,10 +269,11 @@ def main() -> int:
     # Before loading the table, which is 59 M rows: a combination that leaves
     # no model must fail in the first second, not at the end of the load.
     chosen = [k for k in (args.models or MODELS)
-              if not (args.no_pseudo and k in WITH_PSEUDO)]
+              if not (args.no_pseudo and k in WITH_PSEUDO)
+              and not (args.no_onehot and k in WITH_ONEHOT)]
     if not chosen:
         ap_.error(f"--models {' '.join(args.models or ())} together with "
-                  f"--no-pseudo leaves no model")
+                  f"--no-pseudo/--no-onehot leaves no model")
 
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -248,10 +305,15 @@ def main() -> int:
         te = AlleleDataset(split="test", **common)
 
     w, flat_dim = tr.w, tr.w * DIM_PROTT5
-    pseudo_dim = tr.dim_pseudo
-    models = build_models(nn, flat_dim, pseudo_dim, args.dropout)
+    pseudo_dim, n_alleles = tr.dim_pseudo, tr.n_alleles
+    hidden = tuple(args.hidden)
+    body = " -> ".join(str(h) for h in hidden)
+    models = build_models(nn, flat_dim, pseudo_dim, n_alleles, args.dropout,
+                          hidden)
     if args.no_pseudo:
         models = {k: v for k, v in models.items() if k not in WITH_PSEUDO}
+    if args.no_onehot:
+        models = {k: v for k, v in models.items() if k not in WITH_ONEHOT}
     if args.models:
         models = {k: v for k, v in models.items() if k in args.models}
     models = {k: m.to(dev) for k, m in models.items()}
@@ -280,20 +342,39 @@ def main() -> int:
         return t[:n].to(dev, non_blocking=(dev == "cuda"))
 
     eye = torch.eye(len(AA), dtype=torch.float32, device=dev)
+    eye_allele = torch.eye(n_alleles, dtype=torch.float32, device=dev)
+    need_pseudo = any(k in WITH_PSEUDO for k in models)
+    need_onehot = any(k in WITH_ONEHOT for k in models)
 
     def prepare(batch):
-        """Build the input ON THE GPU: standardised, flattened, groove one-hot.
+        """Build the input ON THE GPU: standardised, flattened, allele one-hot.
 
-        The pseudosequence one-hot comes from indexing a 21x21 identity with the
-        allele's 34 indices — 4 KB a batch instead of 5.7 MB — and is flattened
-        to 714. Same as the Q3 one-hot of the previous chain, and for the same
-        reason: the CPU has nothing to do here.
+        Both allele encodings come from indexing an identity, so the batch
+        carries indices and never a vector: 4 KB instead of 5.7 MB for the
+        pseudosequence, 4 KB instead of 2.9 MB for the allele one-hot. Same as
+        the Q3 one-hot of the previous chain, and for the same reason: the CPU
+        has nothing to do here.
+
+          `pseudo`  21x21 identity indexed with the groove's 34 positions,
+                    flattened to 714. Alleles sharing a groove are identical
+                    here, which is what makes the method pan-specific.
+          `onehot`  the 351x351 identity indexed with the allele itself. It
+                    tells the 351 labels apart, including the 32 groups that
+                    share a groove, but **says nothing about an allele absent
+                    from TRAIN**: that is the trade-off being measured.
+
+        Only the encodings some model actually asks for are built.
         """
         X = _to_device(batch["prott5"], "prott5").float()
         X = ((X - mean) / std).reshape(X.shape[0], -1)
-        groove = eye[_to_device(batch["pseudo"], "pseudo").long()].reshape(
-            X.shape[0], -1)
-        return {k: ((X, groove) if k in WITH_PSEUDO else X) for k in models}
+        groove = onehot = None
+        if need_pseudo:
+            groove = eye[_to_device(batch["pseudo"], "pseudo").long()].reshape(
+                X.shape[0], -1)
+        if need_onehot:
+            onehot = eye_allele[_to_device(batch["alelo"], "alelo").long()]
+        return {k: ((X, groove) if k in WITH_PSEUDO else
+                    (X, onehot) if k in WITH_ONEHOT else X) for k in models}
 
     @torch.no_grad()
     def evaluate(ds, name):
@@ -346,6 +427,7 @@ def main() -> int:
         for batch in tr.batches(batch_size=args.batch, shuffle=True,
                                 seed=args.seed + ep,
                                 chunks_in_memory=args.chunks_in_memory,
+                                whole_chunks=not args.memmap_chunks,
                                 frac_pos=args.frac_pos):
             inputs = prepare(batch)
             yt = _to_device(batch["y"], "y")
@@ -412,7 +494,9 @@ def main() -> int:
         "sha256_scaler": _sha256(args.scaler),
         "tabla": json.loads((args.table / "manifest.json").read_text()),
         "ventana": int(w), "dim_plano": int(flat_dim),
+        "capas_ocultas": list(hidden),
         "dim_pseudo_onehot": int(pseudo_dim),
+        "dim_onehot_alelo": int(n_alleles),
         "filas": {"train": len(tr), "val": len(va),
                   "test": (len(te) if te is not None else None)},
         "prevalencia": {"train": float(tr.y.mean()), "val": float(va.y.mean()),
@@ -428,10 +512,16 @@ def main() -> int:
         "frac_pos_train": args.frac_pos,
         "arquitectura": {
             "lr": "Linear(w*1024 -> 1)",
-            "lr_pseudo": "Linear(w*1024 + 34*21 -> 1)",
-            "mlp": "w*1024 -> 512 -> 128 -> 1, LayerNorm + GELU + Dropout",
-            "mlp_pseudo": "w*1024 -> 512 -> 128, concat one-hot 714, -> 1 "
-                          "(late fusion: the groove enters the last layer)",
+            "lr_pseudo": f"Linear(w*1024 + 34*21={pseudo_dim} -> 1)",
+            "lr_onehot": f"Linear(w*1024 + {n_alleles} -> 1)",
+            "mlp": f"w*1024 -> {body} -> 1, LayerNorm + GELU + Dropout",
+            "mlp_pseudo": f"w*1024 -> {body}, concat groove one-hot "
+                          f"{pseudo_dim}, -> 1 (late fusion: the allele enters "
+                          f"the last layer)",
+            "mlp_onehot": f"w*1024 -> {body}, concat allele one-hot "
+                          f"{n_alleles}, -> 1 (late fusion, same shape as "
+                          f"mlp_pseudo: the only difference is how the allele "
+                          f"is encoded)",
         },
         "protocolo": ("partition by protein-fragment components resolved per "
                       "sequence and checked; selection on VALIDATION; "

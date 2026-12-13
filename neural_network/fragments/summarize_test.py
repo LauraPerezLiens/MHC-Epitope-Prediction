@@ -44,16 +44,16 @@ from pathlib import Path
 import pandas as pd
 
 # The model names are NOT hard-wired: they are read from `resultado.json`.
-# `train_fragments.py` writes lr/mlp x residuo/pooled, and `train_allele.py`
-# writes lr/lr_pseudo/mlp/mlp_pseudo. A fixed list would silently report an
+# `train_allele.py` writes lr/mlp x plain/pseudo/onehot. A fixed list would silently report an
 # empty table for the allele line, which is the chain in use.
-PREFERRED_ORDER = ["lr", "lr_pseudo", "mlp", "mlp_pseudo",
+PREFERRED_ORDER = ["lr", "lr_pseudo", "lr_onehot",
+                   "mlp", "mlp_pseudo", "mlp_onehot",
                    "lr_pooled", "lr_residuo", "mlp_pooled", "mlp_residuo"]
 POOLING_PAIRS = (("lr", "lr_residuo", "lr_pooled"),
                  ("mlp", "mlp_residuo", "mlp_pooled"))
 # Default for the breakdown: the most capable model of each line, not the first
 # in reading order — `lr` alone per family says little.
-BREAKDOWN_PREFERENCE = ["mlp_residuo", "mlp_pseudo", "mlp"]
+BREAKDOWN_PREFERENCE = ["mlp_residuo", "mlp_onehot", "mlp_pseudo", "mlp"]
 
 
 def order_models(names) -> list[str]:

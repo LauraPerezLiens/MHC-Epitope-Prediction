@@ -736,6 +736,10 @@ class AlleleDataset:
         self.pseudo_idx = np.load(self.dir / "pseudo_idx.npy")
         self.alleles = json.loads(
             (self.dir / "alelos.json").read_text())["alelos"]
+        # The width of the allele one-hot. It is the number of labels, not the
+        # number of distinct grooves: two alleles with the same pseudosequence
+        # are one column each here and a single vector there.
+        self.n_alleles = len(self.alleles)
         if split not in SPLITS:
             raise ValueError(f"unknown split: {split!r}")
         self.split = split
@@ -852,6 +856,10 @@ class AlleleDataset:
     def _batch(self, idx: np.ndarray, open_chunks: dict) -> dict:
         batch = {"prott5": self._gather(idx, open_chunks),
                  "pseudo": self.pseudo_idx[self.allele[idx]],
+                 # The allele index itself, for the arm that encodes the allele
+                 # as a one-hot over the 351 labels instead of as its groove.
+                 # Two bytes a row, and the one-hot is built on the GPU.
+                 "alelo": self.allele[idx],
                  "y": self.y[idx]}
         if self.return_indices:
             batch["idx"] = idx
@@ -860,7 +868,7 @@ class AlleleDataset:
     def batches(self, batch_size: int = 2048, shuffle: bool = True,
                 seed: int = 0, chunks_in_memory: int = 12,
                 random_mmap: bool = False, frac_pos: float | None = None,
-                indices: bool = False):
+                indices: bool = False, whole_chunks: bool = True):
         """Batches of the split. `random_mmap` is the evaluation path."""
         self.return_indices = indices
         if frac_pos is not None and random_mmap:
@@ -873,7 +881,8 @@ class AlleleDataset:
             yield from self._mmap_batches(batch_size, shuffle, rng)
         else:
             yield from self._window_batches(batch_size, shuffle, rng,
-                                            chunks_in_memory, frac_pos)
+                                            chunks_in_memory, frac_pos,
+                                            whole_chunks)
 
     def _balance(self, sel: np.ndarray, rng, frac_pos: float) -> np.ndarray:
         """Subsample the majority class, without repeating examples (as Wert did)."""
@@ -890,12 +899,40 @@ class AlleleDataset:
                 replace=False)
         return np.concatenate([pos, neg])
 
-    def _window_batches(self, bs, shuffle, rng, M, frac_pos):
+    def _window_batches(self, bs, shuffle, rng, M, frac_pos,
+                        whole_chunks=True):
+        """TRAIN: a window of M chunks, shuffled together, M regrouped each epoch.
+
+        `whole_chunks` reads each chunk **whole and sequentially into RAM**
+        instead of leaving it as a memmap, and it is the DEFAULT because the
+        memmap turned out to be the reason an epoch was going to take 22 hours.
+        The measurement, 8 Dec 2026, on this table:
+
+        - a single sequential read of a 1.024 GB chunk gives **328 MB/s** even
+          with three STAR jobs competing, so the pool was never the problem;
+        - the memmap gather gave **596 examples/s, i.e. 30 MB/s of vectors** —
+          eleven times less. Two causes multiply: a batch's rows come from the
+          M chunks at once, so there are M interleaved read streams, which is
+          the pattern `data` collapses on (raidz1 of four spinning disks); and
+          each 51,200-byte row read costs at least one 128 KB ZFS record, so a
+          random gather reads two to five times the bytes it uses.
+        - and the gather is **redundant by construction here**: TRAIN has 60.4k
+          rows per chunk of 20,000 vectors, because the table has one row per
+          (window, allele), so every vector is wanted some **3 times** per
+          epoch. Read whole, those three come free from RAM.
+
+        The cost is M GB of private RAM (12.3 GB with M=12), which is why
+        §0.18.6 had moved the other way: back then two trainings ran at once
+        and the page cache was the only shared copy. With one training and 133
+        GB available that trade reverses. `whole_chunks=False` restores the
+        memmap for the case where RAM is the scarce resource again.
+        """
         groups = np.array_split(
             rng.permutation(self.chunks) if shuffle else self.chunks,
             max(1, int(np.ceil(len(self.chunks) / M))))
         for g in groups:
-            open_chunks = {int(c): np.load(self._path(c), mmap_mode="r")
+            open_chunks = {int(c): (np.load(self._path(c)) if whole_chunks
+                                    else np.load(self._path(c), mmap_mode="r"))
                            for c in g}
             sel = np.flatnonzero(np.isin(self.chunk, g))
             if frac_pos is not None:

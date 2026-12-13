@@ -31,10 +31,11 @@ import pandas as pd
 
 # The model names are NOT hard-wired: they are read from each `epoch_end`
 # record. `train_fragments.py` writes lr/mlp x residuo/pooled and
-# `train_allele.py` writes lr/lr_pseudo/mlp/mlp_pseudo. With a fixed list the
+# `train_allele.py` writes lr/mlp x plain/pseudo/onehot. With a fixed list the
 # allele line did not come out empty, which would at least be visible: the
 # `.get(k, {})` below turned every absent model into a row of NaN.
-PREFERRED_ORDER = ["lr", "lr_pseudo", "mlp", "mlp_pseudo",
+PREFERRED_ORDER = ["lr", "lr_pseudo", "lr_onehot",
+                   "mlp", "mlp_pseudo", "mlp_onehot",
                    "lr_residuo", "mlp_residuo", "lr_pooled", "mlp_pooled"]
 
 

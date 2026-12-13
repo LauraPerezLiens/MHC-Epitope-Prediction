@@ -65,7 +65,10 @@ ROOT = Path(__file__).resolve().parents[2]
 PY = "/home/nap/miniconda3/envs/nap_env/bin/python"
 TRAINER = "neural_network/fragments/train_allele.py"
 
-CONTROL_TABLE = "data/training_table_w25_alelo_20261202_justo"
+# Rebuilt on 13 Dec 2026 against the single embedding store: the 2 Dec table
+# addressed the 15,703,251-sequence store that the merge consumed, so every
+# `pos` in it points somewhere else now.
+CONTROL_TABLE = "data/training_table_w25_alelo_20261213"
 AUGMENTED_TABLE = "data/training_table_w25_alelo_20261202_justo_aug"
 CONTROL_SCALER = "data/scalers_w25_alelo_20261202/scaler.npz"
 AUGMENTED_SCALER = "data/scalers_w25_alelo_20261202/scaler_aumentado.npz"
