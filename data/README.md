@@ -1,86 +1,111 @@
 # Data
 
-Los datasets locales están excluidos de Git. Solo este README y
-[used_data/README.md](used_data/README.md) están versionados.
+Local datasets are excluded from Git. Only this README and
+[used_data/README.md](used_data/README.md) are versioned.
 
-> Índice reescrito el **9 dic 2026**. El anterior describía `data_input_nn/`,
-> `data_input_nn_shuffled/` y `data_input_nn_shuffled_concatenate/`, que **ya no
-> existen** (línea histórica cerrada, CLAUDE.md §0.8), y citaba
-> `../results/nap_cnb_v2_dataset_views/`, que tampoco. Eran cuatro referencias
-> rotas.
+> Index rewritten on **9 Dec 2026** and corrected on **13 Dec 2026**. The 9 Dec
+> rewrite replaced one that described `data_input_nn/`,
+> `data_input_nn_shuffled/` and `data_input_nn_shuffled_concatenate/`, which **no
+> longer exist** (historical line closed, CLAUDE.md §0.8), and cited
+> `../results/nap_cnb_v2_dataset_views/`, which does not either. The 13 Dec
+> correction is bigger than a translation: the embedding section described the
+> merge as abandoned and the three stores plus the index as the live design, and
+> **the merge in fact completed on 12 Dec**. See below.
 
-## ⚠️ Las carpetas NO se mueven ni se renombran
+## ⚠️ Folders are NOT moved or renamed
 
-La cadena está encadenada por rutas literales `data/<nombre>` grabadas en **12
-manifiestos** y, sobre todo, en
-`embeddings_index_w25_alelo_20261202/manifest.json`, que localiza los tres
-almacenes de embeddings. Mover o renombrar una carpeta rompe el índice —y con él
-el entrenamiento— y rompe la trazabilidad que exige CLAUDE.md §19. Para dar
-orden, actualizar este índice; no reorganizar el árbol.
+The chain is wired together by literal `data/<name>` paths recorded in **12
+manifests**. Moving or renaming a folder breaks the provenance CLAUDE.md §19
+requires, and breaks whichever step reads that path. To tidy up, update this
+index; do not reorganise the tree.
 
-## La cadena viva (w25 deslizante con alelo)
+## The live chain (w25 sliding, with allele)
 
-En orden de dependencia. Cada paso declara su entrada en su `manifest.json`.
+In dependency order. Every step declares its input in its `manifest.json`.
 
-| Carpeta | Tam | Qué es |
+| Folder | Size | What it is |
 |---|---:|---|
-| `data_raw_full_20261126/` | 426 M | **Descarga cruda de IEDB**, perfil `full`, 26 nov: los CSV tal como los sirvió la API, 11 familias × 2 endpoints. Es la materia prima y el respaldo de procedencia. **Es la única copia del crudo**: el export filtrado intermedio se borró el 9 dic, así que un cambio de criterio de filtrado se rehace desde aquí con `slim_raw_export.py`. |
-| `data_raw_full_20261201_clean_final/` | 33 M | Ese mismo export **con el alelo resuelto a alelo concreto**, por `finalize_allele_labels.py` (1 dic). De las 2.152.988 filas de entrada **conserva 2.043.700 y borra 109.288**: las que no se pudieron bajar de familia a alelo (64.293 eran `HLA-DR` sin resolver). Asigna por 7 reglas: `iedb` 1.898.113, `estudio_curado` 83.332, `tipaje_donante` 29.156, y el resto menores. **Esta es la entrada vigente de los fragmentos.** |
-| `parent_proteins_20261127/` | 31 M | Las 33.037 proteínas madre de UniProt, cobertura 100 %. Lee de `_clean`. |
-| `secondary_structure_20261125/` | 39 M | Q3 (C/H/E) por proteína completa, 99,41 % de cobertura. Reutilizable tal cual. |
-| `fragments_w25_deslizante_20261201_final2/` | 420 M | Ventanas de 25 aa, paso 1, una fila por ventana. |
-| `splits_w25_deslizante_20261201_final2/` | 151 M | TRAIN/VAL/TEST por componente conexa proteína–fragmento. |
-| `fragments_w25_deslizante_20261202_alelo/` | 511 M | Los fragmentos **expandidos a una fila por (ventana, alelo)**. |
-| `splits_w25_alelo_20261202_justo/` | 164 M | La partición de esa tabla. |
-| `training_table_w25_alelo_20261202_justo/` | 297 M | **La tabla que lee el entrenamiento.** |
-| `scalers_w25_alelo_20261202/` | 259 K | Estandarización, ajustada solo en TRAIN. |
+| `data_raw_full_20261126/` | 426 M | **Raw IEDB download**, `full` profile, 26 Nov: the CSVs as the API served them, 11 families x 2 endpoints. It is the raw material and the provenance backup. **It is the only copy of the raw data**: the intermediate filtered export was deleted on 9 Dec, so a change of filtering criterion is redone from here with `slim_raw_export.py`. |
+| `data_raw_full_20261201_clean_final/` | 33 M | That same export **with the allele resolved down to a concrete allele**, by `finalize_allele_labels.py` (1 Dec). Of the 2,152,988 input rows it **keeps 2,043,700 and drops 109,288**: the ones that could not be taken from family down to allele (64,293 were unresolved `HLA-DR`). It assigns by 7 rules: `iedb` 1,898,113, `estudio_curado` 83,332, `tipaje_donante` 29,156, the rest minor. **This is the live input of the fragments.** |
+| `parent_proteins_20261127/` | 31 M | The 33,037 UniProt parent proteins, 100 % coverage. Reads from `_clean`. |
+| `secondary_structure_20261125/` | 39 M | Q3 (C/H/E) per whole protein, 99.41 % coverage. Reusable as it stands, though the line is closed (§0.19.3). |
+| `fragments_w25_deslizante_20261201_final2/` | 420 M | Windows of 25 aa, step 1, one row per window. |
+| `splits_w25_deslizante_20261201_final2/` | 151 M | TRAIN/VAL/TEST by connected protein-fragment component. |
+| `fragments_w25_deslizante_20261202_alelo/` | 511 M | The fragments **expanded to one row per (window, allele)**. |
+| `splits_w25_alelo_20261202_justo/` | 164 M | That table's partition. |
+| `training_table_w25_alelo_20261213/` | 297 M | **The table the training reads**, rebuilt on 13 Dec against the single store. |
+| `training_table_w25_alelo_20261213_aug/` | — | The augmented arm's table: TRAIN with the BLOSUM62 variants, VALIDATION and TEST untouched. |
+| `scalers_w25_alelo_20261202/` | 259 K | Standardisation, fitted on TRAIN only. Its statistics are per channel over the vectors, so the 13 Dec re-addressing **did not invalidate it**. |
 
-## Embeddings: 19 TB, y por qué son tres carpetas y no una
+> `training_table_w25_alelo_20261202_justo/` is **superseded**: its `pos` column
+> addresses the 15,703,251-sequence store the merge consumed, so every address
+> in it now points somewhere else. Kept only as provenance.
 
-332.389.002 secuencias únicas repartidas en tres almacenes. La fusión en uno
-solo (16,10 TiB) **se abandonó**: a ~60 MB/s efectivos del raidz1 salía a unos
-5 días y no cabía en el espacio libre. En su lugar se **indexa en el sitio**.
+## Embeddings: one store of 16 TB, after the merge completed
 
-| Carpeta | Tam | Aporta | Chunks sin usar |
-|---|---:|---:|---:|
-| `embeddings_prott5_w25_deslizante_repo_20261127/` | 14 T | 226.011.315 | **0** |
-| `embeddings_prott5_w25_faltantes_20261202/` | 4,4 T | 90.674.436 | **0** |
-| `embeddings_prott5_w25_deslizante_20261202/` | 780 G | 15.703.251 | **0** |
-| `embeddings_prott5_w25_alelo_20261202_consolidado/` | 4,2 G | El **inventario** (`sequences.txt`, `faltantes.txt`), insumo del índice. No contiene vectores. |
-| `embeddings_index_w25_alelo_20261202/` | 1,4 G | **El índice**: `pos.npy` + `store.npy`. Localizó el 100 % en 11,3 min. |
+**Corrects what this file said before.** The merge into a single store was not
+abandoned: it was launched on 9 Dec and **finished on 12 Dec at 20:27 UTC after
+81.35 h**, writing 332,389,002 sequences into 16,620 chunks. Verified on 13 Dec:
+counts exact, `sequences.txt` of fixed-length records and sorted, chunk/sequence
+alignment exact, and 167 of 168 sampled vectors identical bit for bit to their
+source — the one exception differs by 1 ULP of fp16 because the merge took it
+from the preferred source, which was a different ProtT5 run.
 
-**Los tres almacenes son necesarios: 0 chunks sin usar en cada uno, 0 TiB
-liberables.** No borrar ninguno; no mover ninguno.
-
-## Brazos y archivo
-
-| Carpeta | Tam | Qué es |
+| Folder | Size | What it is |
 |---|---:|---|
-| `augmented_w25/` | 3,2 G | Aumento BLOSUM62, método `repo` (una variante por posición, sustituto determinista de mayor score), **solo sobre TRAIN** (§0.21). Brazo pendiente de medir; el entrenamiento del 8–9 dic corrió **sin** él. Se llamaba `augmented_w25_alelo_20261202_justo_repo` y se renombró el 9 dic: **el brazo del método `wert` no se va a hacer por ahora**, así que el sufijo del método sobraba. Sus manifiestos siguen declarando la ruta vieja. |
-| `claude_md_backups/` | 205 K | **Copia única de `CLAUDE.md`,** `CLAUDE_historico_completo.md`. Existe porque `CLAUDE.md` está en `.gitignore` desde `835598c` y **nunca ha estado versionado**, así que una edición grande sería irreversible sin respaldo. Son 2.785 líneas: el documento vigente tal cual, y detrás, como anexo, las **79 secciones** que la poda del 27 nov (§0.22.3) eliminó — la verificación de datos IEDB mientras estaba abierta, el diario de la parada del MLP y la reconstrucción de conversaciones de las antiguas §1 a §21 —, con los cuatro hashes de commit que el `filter-branch` del 27 nov dejó muertos reapuntados a los vigentes. Sustituye a las dos copias del 27 nov (`antes_de_podar` y `antes_de_rehashear`), **borradas el 9 dic 2026**: la segunda difería del documento vigente en 29 líneas y no aportaba nada único. |
-| `used_data/` | 31 G | Archivos verificados con SHA-256 y `verification.json`. `data_uniref50.tar.zst` **25 G**, de la línea UniRef, **cerrada** (su script y su test se retiraron el 27 nov). `data_intermediate.tar.zst` 4,8 G, `contradiction_sources/` 1,1 G, dos crudos de IEDB ~200 M. |
+| `embeddings_prott5_w25_alelo_20261202_consolidado/` | 16 T | **The store.** 332,389,002 vectors `(n, 25, 1024)` fp16, originals and BLOSUM62 variants together, sorted by sequence. No `chunk_*_eos.npy`: the `</s>` vector only served to rebuild the historical mean pooling, and this chain does not average (finding Z). |
+| `embeddings_prott5_w25_alelo_20261213_control/` | 39 G of 804 G | **Partial.** The compact store of the 15.7 M original windows, for the unaugmented arm; `extract_store_subset.py --resume` continues it. Stopped at chunk 40 of 786 on 13 Dec when the augmented arm became the priority. |
 
-## Espacio: mirar `/data/nap`, no `/data`
+**Deleted on 13 Dec**, after verifying that every vector was in the single store:
+`embeddings_prott5_w25_deslizante_repo_20261127/`,
+`embeddings_prott5_w25_faltantes_20261202/`,
+`embeddings_prott5_w25_deslizante_20261202/` and
+`embeddings_index_w25_alelo_20261202/` — some 5.2 TB.
 
-Son **datasets ZFS distintos**. `df -h /data` muestra el padre (219 G, 2 %) y
-oculta el uso real. El trabajo está en `/data/nap`: **19,2 T de 36 T, 54 %, con
-16,6 T libres.** `zfs list` los muestra los tres de golpe, incluido
-`data/tomomd`, que no se toca (CLAUDE.md §0.0.1).
+> ⚠️ **The lesson of that deletion, worth keeping.** No vector was lost, and that
+> was checked. But the 780 GB store held the 15.7 M original windows **together**,
+> and in the single store they sit scattered one in twenty-six among the
+> variants: 765 useful rows per chunk of 20,000. Since the loader reads whole
+> chunks — measured, reading whole gives 361 MB/s and a memmap gather 28 MB/s of
+> useful bytes — the unaugmented arm's epoch went from reading 805 GB to **17.0 TB
+> to use 651 GB**, and from 4.5 h to some 13 h. **For an artifact read in the hot
+> loop, the layout on disk is part of its value, not just its bytes.** The
+> augmented arm is unaffected: it uses all 332 M, so the single store is its
+> correct layout, which is what the merge was for.
 
-## Rutas citadas en manifiestos que ya no existen
+## Arms and archive
 
-No rompen nada activo, pero conviene saberlo al leer un manifiesto:
+| Folder | Size | What it is |
+|---|---:|---|
+| `augmented_w25/` | 3.2 G | BLOSUM62 augmentation, `repo` method (one variant per position, deterministic highest-scoring substitute), **TRAIN only** (§0.21): 1,064,615,350 variants over 42,584,614 windows. It was called `augmented_w25_alelo_20261202_justo_repo` and was renamed on 9 Dec: **the `wert` method's arm is not going to be done for now**, so the method suffix was redundant. Its manifests still declare the old path. |
+| `claude_md_backups/` | 205 K | **The only copy of `CLAUDE.md`,** as `CLAUDE_historico_completo.md`. It exists because `CLAUDE.md` is in `.gitignore` since `835598c` and **has never been versioned**, so a large edit would be irreversible without a backup. It is 2,785 lines: the live document as it stands, and behind it, as an appendix, the **79 sections** the 27 Nov pruning (§0.22.3) removed — the IEDB data verification while it was open, the diary of the MLP stop, and the reconstruction of conversations of the former §1 to §21 — with the four commit hashes the 27 Nov `filter-branch` left dead repointed at the live ones. It replaces the two copies of 27 Nov (`antes_de_podar` and `antes_de_rehashear`), **deleted on 9 Dec 2026**: the second differed from the live document by 29 lines and added nothing unique. |
+| `used_data/` | 31 G | Archives verified with SHA-256 and `verification.json`. `data_uniref50.tar.zst` **25 G**, of the UniRef line, **closed** (its script and its test were retired on 27 Nov). `data_intermediate.tar.zst` 4.8 G, `contradiction_sources/` 1.1 G, two IEDB raw dumps ~200 M. |
 
-- `data/data_raw_full_20261201_clean_rescatado` — eslabón intermedio del rescate
-  de alelo del 1 dic, borrado después. Lo cita `clean_final/manifest_asignacion.json`.
-- `data/fragments_w25_centrado_20261201_final2` — el brazo centrado, descartado
-  cuando se comprobó que la deslizante lo contiene al 100 %.
-- `data/data_raw_full_20261126_clean` — el export filtrado intermedio,
-  **borrado el 9 dic 2026** por decisión de Laura: se conservan el crudo y
-  `clean_final`, que es lo que consumen los pasos siguientes. Lo cita
-  `parent_proteins_20261127/manifest.json`. Se regenera desde el crudo, pero
-  volver de ahí a `clean_final` exige rehacer también el rescate de alelo,
-  cuyo eslabón `clean_rescatado` ya no existe.
-- `data/augmented_w25_alelo_20261202_justo_repo` — **renombrado a
-  `augmented_w25`** el 9 dic. Lo cita su propio `manifest.json` en cada fila
-  de `salida`, y el `manifest_inventario.json` del almacén consolidado.
+## Space: look at `/data/nap`, not `/data`
+
+They are **different ZFS datasets**. `df -h /data` shows the parent and hides the
+real usage. The work is in `/data/nap`: **16 T of 36 T, 45 %, with 20 T free**
+after the 13 Dec deletion. `zfs list` shows all three at once, including
+`data/tomomd`, which is not touched (CLAUDE.md §0.0.1).
+
+## Paths cited in manifests that no longer exist
+
+They break nothing live, but it is worth knowing when reading a manifest:
+
+- `data/data_raw_full_20261201_clean_rescatado` — intermediate link of the 1 Dec
+  allele rescue, deleted afterwards. Cited by
+  `clean_final/manifest_asignacion.json`.
+- `data/fragments_w25_centrado_20261201_final2` — the centred arm, dropped once
+  it was found that the sliding one contains it 100 %.
+- `data/data_raw_full_20261126_clean` — the intermediate filtered export,
+  **deleted on 9 Dec 2026** by Laura's decision: the raw data and `clean_final`
+  are kept, which is what the following steps consume. Cited by
+  `parent_proteins_20261127/manifest.json`. It is regenerated from the raw data,
+  but getting from there back to `clean_final` also requires redoing the allele
+  rescue, whose `clean_rescatado` link no longer exists.
+- `data/augmented_w25_alelo_20261202_justo_repo` — **renamed to
+  `augmented_w25`** on 9 Dec. Cited by its own `manifest.json` in every `salida`
+  row, and by the consolidated store's `manifest_inventario.json`.
+- The three deleted embedding stores and the index — cited by
+  `embeddings_prott5_w25_alelo_20261202_consolidado/manifest_fusion.json` as its
+  sources, which is provenance and correct.

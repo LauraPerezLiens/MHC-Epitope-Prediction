@@ -16,10 +16,16 @@ Only this README is versioned. Metrics, checkpoints, logs and evaluation caches 
 > post-processing at inference. Their input data had already been deleted on
 > 27 Nov, so none of it was reproducible anyway.
 >
-> What stayed here: `RESULTADOS.md` (the D1 summary), the five `resumen_*.csv`,
-> `_informes_archivados_20261124.tar.zst`, and `w25_alelo_primary/`, which is the
-> live result rather than a superseded one — its weights still work against the
-> consolidated store.
+> What stayed here: `RESULTADOS.md` (the D1 summary),
+> `_informes_archivados_20261124.tar.zst`, and `w25_alelo_primary/`, the three
+> interrupted epochs of the pseudosequence arm, which is a live result rather
+> than a superseded one — its weights are independent of the addressing the
+> merge changed.
+>
+> **The five `resumen_*.csv` were deleted on 13 Dec 2026**: they summarised the
+> 20 run directories that no longer exist, and the metrics are in
+> `RESULTADOS_ARCHIVO_20261209.md`. Regenerating them is impossible, which is
+> the point of having extracted the archive first.
 
 
 ## Interpretation
