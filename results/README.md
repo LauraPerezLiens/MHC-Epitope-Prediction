@@ -2,19 +2,24 @@
 
 Only this README is versioned. Metrics, checkpoints, logs and evaluation caches remain local.
 
-The historical MLP launcher creates a run directory with one `chunks_N/` directory per stage:
-
-| Artifact | Contents |
-|---|---|
-| `history_mlp_primary_secondary.jsonl` | Epoch-end training and STAGE/ALL evaluation metrics |
-| `monitor_history.jsonl` | Fixed-sample evaluations at the configured frequency |
-| `best_mlp_primary_secondary.pt` | Checkpoint selected by TEST STAGE loss |
-| `last_mlp_primary_secondary.pt` | Last completed epoch, including optimizer and scheduler state |
-| `recovery_mlp_primary_secondary.pt` | Intra-epoch recovery when a checkpoint interval is reached |
-| `run.log` | Stage execution output |
-| `eval_stage/`, `shared_global_eval/` | Fixed STAGE samples and shared ALL samples |
-
-`shared_global_eval/` belongs to the run directory; `eval_stage/` belongs to each stage. Use a new `RESULTS` path for an independent experiment. See `MLP instructions` for training and resumption, and [experiment history](../docs/archive/HISTORIAL.md) for recorded earlier results.
+> **Emptied on 9 Dec 2026.** The 20 `w21_*` and `w25_*` run directories, the
+> historical MLP run, `nap_cnb_v2_training`, `nap_cnb_v2_protein_split` and
+> `logistic_regression_balanced` were all deleted — 3.3 GB — because the data
+> chain is being rebuilt on the consolidated embedding store and none of those
+> runs will be repeated as they were. **Every metric was extracted first into
+> [`reports/RESULTADOS_ARCHIVO_20261209.md`](../reports/RESULTADOS_ARCHIVO_20261209.md)**:
+> aggregate for the four models, broken down by family and by species, with each
+> arm's provenance (commit, scaler digest, arguments, rows, prevalence), plus the
+> closing line of all 78 deleted logs. What is gone and cannot be recovered: the
+> weights (`best_*.pt`, 1.2 GB), the per-epoch `history.jsonl`, and D1's
+> prediction parquets, which §0.5.2 named as the input of the BLOSUM62
+> post-processing at inference. Their input data had already been deleted on
+> 27 Nov, so none of it was reproducible anyway.
+>
+> What stayed here: `RESULTADOS.md` (the D1 summary), the five `resumen_*.csv`,
+> `_informes_archivados_20261124.tar.zst`, and `w25_alelo_primary/`, which is the
+> live result rather than a superseded one — its weights still work against the
+> consolidated store.
 
 
 ## Interpretation
