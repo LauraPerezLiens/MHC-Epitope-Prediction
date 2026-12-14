@@ -1,0 +1,13 @@
+{
+  "filas": 53513390,
+  "positivas": 6068995,
+  "fallos": {
+    "longitud": 0,
+    "alfabeto": 0,
+    "no_es_tramo_de_su_proteina": 0,
+    "positiva_sin_epitopo_entero": 0,
+    "offset_mal": 0,
+    "FALSO_NEGATIVO": 0,
+    "FALSO_POSITIVO": 0
+  }
+}

@@ -424,9 +424,15 @@ def main() -> int:
     repo = Path(__file__).resolve().parents[3]
 
     # ---------------- allele census, from the clean export ----------------
+    # 14 Dec 2026: BOTH exports. Until today only `mhc` was censused, because
+    # `tcell` did not enter the windows, and the consequence was measured when
+    # it did: the eleven families' windows carry 450 distinct alleles and the
+    # table resolved 355, with ALL 103 missing ones coming exclusively from
+    # `tcell` (4,333 of its rows). `mhc` on its own was resolved 100 %.
     files = sorted(args.clean.rglob("mhc_export_full_slim.parquet"))
+    files += sorted(args.clean.rglob("tcell_export_full_slim.parquet"))
     if not files:
-        print(f"ERROR: no mhc_export_full_slim.parquet under {args.clean}",
+        print(f"ERROR: no *_export_full_slim.parquet under {args.clean}",
               file=sys.stderr)
         return 2
 
@@ -438,8 +444,14 @@ def main() -> int:
         for allele, n in g.items():
             rows.append({"especie": species, "clase": cls, "familia": family,
                          "alelo": allele, "filas": int(n)})
-    census = pd.DataFrame(rows).sort_values(["clase", "familia", "filas"],
-                                            ascending=[True, True, False])
+    # The same allele appears once per export for the same family, so the rows
+    # are added up: otherwise the census would carry the key twice and the
+    # output table would have duplicate entries for it.
+    census = (pd.DataFrame(rows)
+              .groupby(["especie", "clase", "familia", "alelo"], as_index=False)
+              .filas.sum()
+              .sort_values(["clase", "familia", "filas"],
+                           ascending=[True, True, False]))
     print(f"alleles in the export: {len(census)} | rows {census.filas.sum():,}")
 
     # ---------------- class I table ----------------

@@ -108,6 +108,7 @@ SCHEMA = pa.schema([
     ("epitopo_long", pa.int16()),
     ("pos_score", pa.float32()),
     ("pmids", pa.string()),
+    ("origen_ensayo", pa.string()),
 ])
 
 
@@ -205,11 +206,27 @@ def family_epitopes(
     rows, of them 445,756 from HLA-DR).
     """
     base = clean_dir / species / cls / family
+    # 14 Dec 2026, Laura's decision: BOTH exports, `mhc` and `tcell`, as Guillen
+    # 2021 and Sanchez 2024 did (their IEDB query was `T cell AND MHC analysis`).
+    # `tcell` carries the 7 columns this function needs, so only the glob
+    # changes; `assay__method`, `etiqueta_iedb`, `alelo_candidatos` and
+    # `alelo_origen` are absent from it and are not used here. Which export a
+    # row comes from is kept in `origen_ensayo`, so the two objectives can be
+    # separated later without regenerating (finding Q).
     files = sorted(base.glob("mhc_export*.parquet"))
-    if not files:
+    files_t = sorted(base.glob("tcell_export*.parquet"))
+    if not files and not files_t:
         return pd.DataFrame()
 
-    parts = [pd.read_parquet(f) for f in files]
+    parts = []
+    for f in files:
+        d = pd.read_parquet(f)
+        d["origen_ensayo"] = "mhc"
+        parts.append(d)
+    for f in files_t:
+        d = pd.read_parquet(f)
+        d["origen_ensayo"] = "tcell"
+        parts.append(d)
     df = pd.concat(parts, ignore_index=True)
 
     df["accession"] = df["epitope__molecule_parent_iri"].map(accession_from_iri)
@@ -265,6 +282,7 @@ def family_epitopes(
         .agg(
             alelos=("alelo", lambda s: sorted({x for x in s if x})),
             pmids=("pmid", lambda s: sorted({x for x in s if x and x.lower() != "nan"})),
+            origen=("origen_ensayo", lambda s: ";".join(sorted(set(s)))),
         )
         .reset_index()
     )
@@ -316,7 +334,8 @@ def protein_windows(
         idxs = per_window.get(s)
 
         if not idxs:
-            rows.append([acc, frag, s, e, 0, 0, "", "", 0, -1, 0, float("nan"), ""])
+            rows.append([acc, frag, s, e, 0, 0, "", "", 0, -1, 0,
+                         float("nan"), "", ""])
             continue
 
         cnt["positivas"] += 1
@@ -330,6 +349,7 @@ def protein_windows(
         rep = contained[best]
         alleles = sorted({a for c in contained for a in c["alelos"]})
         pmids = sorted({p for c in contained for p in c["pmids"]})
+        origins = sorted({o for c in contained for o in c["origen"]})
 
         rows.append([
             acc, frag, s, e, 1, len(contained),
@@ -339,6 +359,7 @@ def protein_windows(
             rep["fin"] - rep["inicio"] + 1,
             compute_epitope_position_score(s, e, rep["inicio"], rep["fin"], w),
             ";".join(pmids),
+            ";".join(origins),
         ])
 
     # Deduplication inside the protein (Laura, 27 Nov): same protein, same
@@ -349,12 +370,15 @@ def protein_windows(
     # occurrence is kept, that is the one closest to the N terminus, so the
     # result does not depend on the iteration order.
     #
-    # Note: with a label by sequence (0.20.2) the same sequence cannot have two
-    # different labels within the family —if it contains an epitope, it always
-    # contains it—, so deduplicating by (sequence, label) and by sequence alone
-    # are the same thing. The label is included in the key anyway, so the
-    # property is checked and not assumed: if it ever differs, the row survives
-    # and the count gives it away.
+    # Note, corrected on 14 Dec 2026: under the label by sequence that was in
+    # force until then, the same sequence could not carry two different labels
+    # within the family, so deduplicating by (sequence, label) and by sequence
+    # alone were the same thing. WITH THE LABEL BY COORDINATE THAT IS NO LONGER
+    # TRUE: a 25-mer repeated inside a protein can be positive at the annotated
+    # occurrence and negative at the other one. Keeping the label in the key is
+    # therefore no longer a check of a property but the behaviour itself —both
+    # rows survive, and that is deliberate: discarding one of them would be
+    # choosing a label for a window whose two occurrences disagree.
     seen: set[tuple[str, int]] = set()
     unique: list[list] = []
     for f in rows:
@@ -393,18 +417,36 @@ def process_family(
                         species, cls, family)
         return {"familia": family, "filas": 0, "descartes_del_export": discards}
 
-    # --- Catalogue of the family's epitopes, by sequence --------------------
-    # The label is decided by SEQUENCE, not by the annotated coordinate. If a
-    # 9-mer is a known epitope of this family, a window that contains it
-    # contains it, whether it comes from the protein where it was annotated or
-    # from another. Labelling by coordinate produces false negatives: measured
-    # on 26 Nov, 40 of 70,605 negatives of H2-L/H2-IE contained a known
-    # epitope, all of them through occurrences in ANOTHER protein of the
-    # family. It is the mechanism of the historical 23.09 % of contradictions
-    # (CLAUDE.md 11.1); here the positive wins, as in build_fragments.py.
+    # --- Catalogue of the family's epitopes, by COORDINATE -------------------
+    # Laura's decision of 14 Dec 2026: the label is decided by the ANNOTATED
+    # COORDINATE, as Guillen 2021 did (her rule speaks of "epitope regions" of
+    # the protein), and a window is positive only if it contains a whole
+    # epitope. The 50 % rule of Guillen's condition (b) is NOT adopted.
+    #
+    # This REPLACES the label by sequence in force between 26 Nov and 14 Dec,
+    # under which any occurrence of any of the family's peptides, in any of its
+    # proteins, made a window positive. The cost of the change is measured and
+    # must be declared: over the 11 families the prevalence falls from 15.60 %
+    # to 10.73 %, that is 2.57 million windows —31 % of the positives— become
+    # negative. They are occurrences of known epitopes at positions other than
+    # the annotated one, and under this rule they count as unlabeled, which is
+    # what positive-unlabeled means here.
+    #
+    # Coordinates that do not reproduce the peptide are RELOCATED, not
+    # discarded (Laura, 14 Dec). Measured over the 11 families: 88,534 epitopes
+    # have an IEDB coordinate that does not match our sequence, and in 99.79 %
+    # of them the peptide occurs EXACTLY ONCE in the protein, so relocating by
+    # exact substring search is unambiguous and not a guess. The declared
+    # length always equals the peptide's, so it is not a parsing error: IEDB's
+    # number refers to another version or isoform of the entry (20 % are
+    # explained by a current isoform, 80 % by an entry version UniProt no
+    # longer serves). Using the isoform as parent was tested and rejected: in
+    # 100 % of the cases where one fits, the +-24 residue context around the
+    # epitope is IDENTICAL to the relocated canonical, so it would produce the
+    # very same windows at the cost of 12,973 extra sequences.
     no_sequence = invalid_coord = does_not_fit = coord_mismatch = 0
-    by_seq: dict[str, dict[str, set]] = {}
-    accs_with_epitope: set[str] = set()
+    coord_relocated = coord_ambiguous = 0
+    per_protein: dict[str, dict[tuple[str, int, int], dict]] = {}
 
     for r in eps.itertuples(index=False):
         seq = seqs.get(r.accession)
@@ -417,41 +459,43 @@ def process_family(
         if r.peptido not in seq:
             invalid_coord += 1
             continue
-        if not validate_exact_match(seq, r.peptido, r.inicio, r.fin):
+        ini, fin = int(r.inicio), int(r.fin)
+        if not validate_exact_match(seq, r.peptido, ini, fin):
             coord_mismatch += 1
-        accs_with_epitope.add(r.accession)
-        d = by_seq.setdefault(r.peptido, {"alelos": set(), "pmids": set()})
-        d["alelos"].update(r.alelos)
-        d["pmids"].update(r.pmids)
+            locs = []
+            i = seq.find(r.peptido)
+            while i != -1:
+                locs.append(i + 1)
+                i = seq.find(r.peptido, i + 1)
+            if len(locs) > 1:
+                coord_ambiguous += 1
+            # The nearest occurrence to what IEDB says: with a single
+            # occurrence it is the only one, and with several it is the
+            # reading that respects the annotation as far as it can.
+            ini = min(locs, key=lambda x: abs(x - int(r.inicio)))
+            fin = ini + len(r.peptido) - 1
+            coord_relocated += 1
+        d = per_protein.setdefault(r.accession, {})
+        # Two export rows can collapse onto the same corrected position; they
+        # are merged so `n_epitopos` does not count the same occurrence twice.
+        k = (r.peptido, ini, fin)
+        cur = d.setdefault(k, {"peptido": r.peptido, "inicio": ini, "fin": fin,
+                               "alelos": set(), "pmids": set(), "origen": set()})
+        cur["alelos"].update(r.alelos)
+        cur["pmids"].update(r.pmids)
+        cur["origen"].update(r.origen.split(";"))
 
-    by_length: dict[int, set[str]] = {}
-    for p in by_seq:
-        by_length.setdefault(len(p), set()).add(p)
-    lengths = sorted(by_length)
-
-    def epitopes_in(seq: str) -> list[dict]:
-        """Every occurrence of any of the family's epitopes in `seq`."""
-        found: list[dict] = []
-        n = len(seq)
-        for L in lengths:
-            group = by_length[L]
-            for i in range(n - L + 1):
-                sub = seq[i:i + L]
-                if sub in group:
-                    info = by_seq[sub]
-                    found.append({
-                        "peptido": sub, "inicio": i + 1, "fin": i + L,
-                        "alelos": sorted(info["alelos"]),
-                        "pmids": sorted(info["pmids"]),
-                    })
-        return found
-
-    # The proteins to window are the ones contributing at least one annotated
-    # epitope, as in the historical pipeline (its protein list came from the
-    # epitope file). It is also the reason the decoys come only from proteins
-    # with epitopes.
-    per_protein = {acc: epitopes_in(seqs[acc]) for acc in sorted(accs_with_epitope)}
+    per_protein = {
+        acc: [
+            {"peptido": v["peptido"], "inicio": v["inicio"], "fin": v["fin"],
+             "alelos": sorted(v["alelos"]), "pmids": sorted(v["pmids"]),
+             "origen": sorted(v["origen"])}
+            for v in sorted(d.values(), key=lambda x: (x["inicio"], x["fin"]))
+        ]
+        for acc, d in sorted(per_protein.items())
+    }
     total_occurrences = sum(len(v) for v in per_protein.values())
+    distinct_peptides = len({e["peptido"] for v in per_protein.values() for e in v})
 
     target = out_dir / species / cls / family
     target.mkdir(parents=True, exist_ok=True)
@@ -476,7 +520,7 @@ def process_family(
         df = pd.DataFrame(buffer, columns=[
             "accession", "fragmento", "frag_inicio", "frag_fin", "label", "n_epitopos",
             "epitopos", "alelos", "n_alelos", "epitopo_offset", "epitopo_long",
-            "pos_score", "pmids",
+            "pos_score", "pmids", "origen_ensayo",
         ])
         df.insert(0, "familia", family)
         df.insert(0, "clase", cls)
@@ -522,7 +566,9 @@ def process_family(
         "epitopos_no_hallados_en_la_proteina": invalid_coord,
         "epitopos_mas_largos_que_ventana": does_not_fit,
         "epitopos_con_coordenada_iedb_que_no_cuadra": coord_mismatch,
-        "epitopos_distintos_usables": len(by_seq),
+        "epitopos_con_coordenada_reubicada": coord_relocated,
+        "epitopos_con_reubicacion_ambigua": coord_ambiguous,
+        "epitopos_distintos_usables": distinct_peptides,
         "ocurrencias_totales_en_las_proteinas": total_occurrences,
         "ventanas_generadas": tot["ventanas"],
         "ventanas_descartadas_no_canonico": tot["descartadas_no_canonico"],
@@ -594,7 +640,13 @@ def main() -> None:
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit_git": git_commit(),
         "criterio": ("una fila por ventana; label=1 si la ventana contiene entero al "
-                     "menos un epitopo, sin importar cuantos"),
+                     "menos un epitopo EN SU COORDENADA ANOTADA, sin importar "
+                     "cuantos; sin la regla del 50 % de Guillen 2021"),
+        "etiqueta": "por coordenada (decision de Laura, 14 dic 2026)",
+        "exports_leidos": ["mhc_export_full_slim", "tcell_export_full_slim"],
+        "coordenadas_que_no_cuadran": ("reubicadas buscando el peptido como "
+                                       "subcadena exacta; en empate, la "
+                                       "ocurrencia mas cercana a la de IEDB"),
         "parametros": {"ventana": args.window, "stride": args.stride,
                        "clean": str(args.clean), "proteins": str(args.proteins)},
         "totales": {"filas": rows, "positivas": pos, "negativas": rows - pos,

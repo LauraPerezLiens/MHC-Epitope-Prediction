@@ -1,0 +1,12 @@
+{
+  "fecha_utc": "2026-12-14T17:27:04.168304+00:00",
+  "candidatas": 351100,
+  "almacen": [
+    "data/embeddings_prott5_w25_alelo_20261202_consolidado"
+  ],
+  "chunks_leidos": 16620,
+  "secuencias_leidas": 332389002,
+  "ya_en_el_almacen": 1279,
+  "a_embeber": 349821,
+  "salida": "/tmp/claude-7259/s/920036360803/scratchpad/faltan.txt"
+}

@@ -178,7 +178,134 @@ def _positions(seqs: np.ndarray,
     outside = pos >= len(seqs)
     pos[outside] = 0
     missing = outside | (seqs[pos] != query)
-    return pos.astype(np.int32), missing
+    return pos.astype(np.int64), missing
+
+
+class StoreSet:
+    """One or more embedding stores, addressed as a single position space.
+
+    WHY MORE THAN ONE STORE, AND WHY APPENDING IS NOT AN OPTION
+    ----------------------------------------------------------
+    The consolidated store's **last chunk is partial**: 16,619 chunks of 20,000
+    vectors and a final one of 9,002. New sequences therefore cannot be written
+    behind it continuing the numbering, because `pos // 20000` would address
+    every position after that point wrongly -- and **silently**: it would read
+    the wrong vector for the right sequence, and no loss, metric or warning
+    would show it. Rewriting the tail instead means rewriting 16 TB on a raidz1
+    of four spinning disks, which is days.
+
+    So new sequences go into **their own store**, and the stores are chained
+    here into one position space:
+
+        pos in [0, n0)           -> store 0, chunk  pos        // c0
+        pos in [n0, n0 + n1)     -> store 1, chunk (pos - n0)  // c1
+
+    and likewise for the chunk keys, so that a single integer still names a
+    chunk across the whole set and the shuffling by chunk windows needs no
+    change. `row` is unaffected: it is the offset inside its own chunk.
+
+    Each store keeps its own sorted inventory. A sequence is looked up in store
+    0 first and only the misses go on to store 1, which is what makes the
+    lookup cost the same as with one store for the 99.9 % that are in the big
+    one. The stores must be **disjoint** -- `missing_from_store.py` builds the
+    second from exactly what the first does not hold -- and that is CHECKED
+    here rather than assumed: a sequence present in both would have two
+    addresses, and the vector served would depend on lookup order.
+    """
+
+    def __init__(self, dirs, verbose: bool = True) -> None:
+        if isinstance(dirs, (str, Path)):
+            dirs = [dirs]
+        self.dirs = [Path(d) for d in dirs]
+        if not self.dirs:
+            raise SystemExit("ABORTED: no embedding store given")
+        self.seqs: list[np.ndarray] = []
+        self.chunk_sizes: list[int] = []
+        widths = set()
+        for d in self.dirs:
+            s, w, c = read_inventory(d)
+            self.seqs.append(s)
+            self.chunk_sizes.append(c)
+            widths.add(w)
+            if verbose:
+                print(f"store {d.name}: {len(s):,} sequences, w={w}, "
+                      f"chunk={c:,}", flush=True)
+        if len(widths) != 1:
+            raise SystemExit(f"ABORTED: the stores have different window "
+                             f"widths {sorted(widths)}; they are not the same "
+                             f"chain")
+        self.w = widths.pop()
+        self.ns = [len(s) for s in self.seqs]
+        # Where each store starts in the position space, and in the chunk-key
+        # space. `ceil` on the chunk count so a partial last chunk still
+        # occupies a key of its own.
+        self.offsets = np.cumsum([0] + self.ns[:-1]).astype(np.int64)
+        counts = [int(np.ceil(n / c))
+                  for n, c in zip(self.ns, self.chunk_sizes)]
+        self.chunk_offsets = np.cumsum([0] + counts[:-1]).astype(np.int64)
+        self.total = int(sum(self.ns))
+        self.n_chunks = int(sum(counts))
+        self._check_disjoint(verbose)
+
+    def _check_disjoint(self, verbose: bool) -> None:
+        """No sequence in two stores: otherwise it would have two addresses."""
+        for i in range(1, len(self.seqs)):
+            _, missing = _positions(self.seqs[0], self.seqs[i])
+            shared = int((~missing).sum())
+            if shared:
+                example = self.seqs[i][~missing][0].decode()
+                raise SystemExit(
+                    f"ABORTED: {shared:,} sequences of {self.dirs[i].name} are "
+                    f"also in {self.dirs[0].name} (e.g. {example}). The stores "
+                    f"are not disjoint and a position would be ambiguous.")
+            if verbose:
+                print(f"  {self.dirs[i].name}: disjoint from "
+                      f"{self.dirs[0].name}", flush=True)
+
+    def positions(self, query: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Global position of each sequence, and which are in no store."""
+        pos = np.zeros(len(query), dtype=np.int64)
+        missing = np.ones(len(query), dtype=bool)
+        for i, seqs in enumerate(self.seqs):
+            if not missing.any():
+                break
+            where = np.flatnonzero(missing)
+            p, m = _positions(seqs, query[where])
+            found = where[~m]
+            pos[found] = p[~m] + self.offsets[i]
+            missing[found] = False
+        # int32 on the way out: the whole set is 332 M positions and the
+        # augmented table has 1,246 M rows, so eight bytes a row would cost 5 GB
+        # of disk and of RAM for a range that fits in four.
+        return pos.astype(np.int32), missing
+
+    def _store_of(self, pos: np.ndarray) -> np.ndarray:
+        return np.searchsorted(self.offsets, pos, side="right") - 1
+
+    def decode(self, pos: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Global position -> (global chunk key, row inside its chunk)."""
+        pos = np.asarray(pos, dtype=np.int64)
+        s = self._store_of(pos)
+        local = pos - self.offsets[s]
+        size = np.asarray(self.chunk_sizes, dtype=np.int64)[s]
+        ckey = self.chunk_offsets[s] + local // size
+        return ckey.astype(np.int64), (local % size).astype(np.int32)
+
+    def _store_of_chunk(self, ckey: int) -> tuple[int, int]:
+        s = int(np.searchsorted(self.chunk_offsets, ckey, side="right") - 1)
+        return s, int(ckey - self.chunk_offsets[s])
+
+    def path(self, ckey: int) -> Path:
+        s, c = self._store_of_chunk(int(ckey))
+        return self.dirs[s] / f"chunk_{c:06d}_residues.npy"
+
+    def seq_path(self, ckey: int) -> Path:
+        s, c = self._store_of_chunk(int(ckey))
+        return self.dirs[s] / f"chunk_{c:06d}_seq.txt"
+
+    def seq_at(self, pos: int) -> bytes:
+        s = int(self._store_of(np.int64(pos)))
+        return self.seqs[s][int(pos) - int(self.offsets[s])]
 
 
 def _indistinguishable_rows(pos: np.ndarray, allele: np.ndarray,
@@ -196,14 +323,14 @@ def _indistinguishable_rows(pos: np.ndarray, allele: np.ndarray,
     return int(len(key) - len(np.unique(key)))
 
 
-def _addresses(seqs: np.ndarray, query: np.ndarray, where: str) -> np.ndarray:
+def _addresses(stores: StoreSet, query: np.ndarray, where: str) -> np.ndarray:
     """Global position of each sequence, aborting if any is absent.
 
     Used for the rows that actually enter the table: one of them without a
     vector means the store does not belong to this data, and carrying on would
     train on vectors foreign to their labels.
     """
-    pos, missing = _positions(seqs, query)
+    pos, missing = stores.positions(query)
     if missing.any():
         examples = [s.decode() for s in query[missing][:3]]
         raise SystemExit(
@@ -213,7 +340,7 @@ def _addresses(seqs: np.ndarray, query: np.ndarray, where: str) -> np.ndarray:
     return pos
 
 
-def _partition_map(seqs: np.ndarray, splits: Path, w: int,
+def _partition_map(stores: StoreSet, splits: Path, w: int,
                    verbose: bool) -> np.ndarray:
     """The split of every inventory position, checking it is per sequence.
 
@@ -229,14 +356,14 @@ def _partition_map(seqs: np.ndarray, splits: Path, w: int,
     """
     import pyarrow.parquet as pq
 
-    split_by_pos = np.full(len(seqs), -1, dtype=np.int8)
+    split_by_pos = np.full(stores.total, -1, dtype=np.int8)
     ignored = rows_read = 0
     pf = pq.ParquetFile(splits)
     for b in pf.iter_batches(columns=["fragmento", "split"],
                              batch_size=2_000_000):
         frag = np.asarray(b.column(0).to_pylist(), dtype=f"S{w}")
         name = np.asarray(b.column(1).to_pylist())
-        pos, missing = _positions(seqs, frag)
+        pos, missing = stores.positions(frag)
         rows_read += len(frag)
         ignored += int(missing.sum())
         for k, s in enumerate(SPLITS):
@@ -249,7 +376,7 @@ def _partition_map(seqs: np.ndarray, splits: Path, w: int,
             if clash.any():
                 raise SystemExit(
                     f"ABORTED: {int(clash.sum()):,} sequences in more than one "
-                    f"split (e.g. {seqs[p[clash][0]].decode()}). The partition "
+                    f"split (e.g. {stores.seq_at(p[clash][0]).decode()}). The partition "
                     f"is not per sequence and the loader cannot resolve it "
                     f"without the protein.")
             split_by_pos[p] = k
@@ -292,10 +419,11 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
     import pyarrow.parquet as pq
 
     repo = Path(__file__).resolve().parents[4]
-    seqs, w, chunk_size = read_inventory(Path(embeddings))
+    stores = StoreSet(embeddings, verbose)
+    w = stores.w
     if verbose:
-        print(f"inventory: {len(seqs):,} sequences, w={w}, chunk={chunk_size:,}",
-              flush=True)
+        print(f"inventory: {stores.total:,} sequences in {len(stores.dirs)} "
+              f"store(s), w={w}, {stores.n_chunks:,} chunks", flush=True)
 
     ps, alleles, allele_to_idx, pseudo_idx = _load_pseudosequences(pseudo)
     if verbose:
@@ -306,18 +434,27 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
     # build_splits.py certifies that no fragment crosses splits, so the
     # sequence determines the split. That is not assumed here: it is checked,
     # and the build aborts if one sequence brings two.
-    split_by_pos = _partition_map(seqs, splits, w, verbose)
+    split_by_pos = _partition_map(stores, splits, w, verbose)
 
     # --- the rows ---
     files = sorted(Path(fragments).rglob("windows_alelo.parquet"))
     if not files:
         raise SystemExit(f"ABORTED: no windows_alelo.parquet under {fragments}")
-    columns = ["familia", "especie", "accession", "fragmento", "label",
-               "alelo", "centrado"]
+    # `centrado` is optional: it came from the generator that folded the
+    # centred variant in as a column, and the sliding generator of 14 Dec does
+    # not write it. Without it the `only_centered` arm simply does not exist
+    # for that table, which the loader already says.
+    columns = ["familia", "especie", "accession", "fragmento", "label", "alelo"]
+    has_centrado = "centrado" in set(
+        pq.ParquetFile(files[0]).schema_arrow.names)
+    if has_centrado:
+        columns.append("centrado")
     families: list[str] = []
     species_of_family: dict[str, str] = {}
-    pieces: dict[str, list[np.ndarray]] = {
-        k: [] for k in ("pos", "alelo", "label", "familia", "split", "centrado")}
+    keys = ["pos", "alelo", "label", "familia", "split"]
+    if has_centrado:
+        keys.append("centrado")
+    pieces: dict[str, list[np.ndarray]] = {k: [] for k in keys}
     total = 0
     for path in files:
         pf = pq.ParquetFile(path)
@@ -329,7 +466,7 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
                 families.append(fam)
             fi = families.index(fam)
             frag = np.asarray(d["fragmento"], dtype=f"S{w}")
-            pos = _addresses(seqs, frag, str(path))
+            pos = _addresses(stores, frag, str(path))
             sp = split_by_pos[pos]
             if (sp < 0).any():
                 raise SystemExit(
@@ -346,7 +483,9 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
             pieces["label"].append(np.asarray(d["label"], dtype=np.uint8))
             pieces["familia"].append(np.full(len(frag), fi, dtype=np.int8))
             pieces["split"].append(sp)
-            pieces["centrado"].append(np.asarray(d["centrado"], dtype=bool))
+            if has_centrado:
+                pieces["centrado"].append(
+                    np.asarray(d["centrado"], dtype=bool))
             total += len(frag)
         if verbose:
             print(f"  {path.parent.name:8s} {total:,} rows so far", flush=True)
@@ -375,14 +514,17 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "commit": _git_commit(repo),
         "fragmentos": str(fragments),
-        "embeddings": str(embeddings),
+        "embeddings": [str(d) for d in stores.dirs],
         "particion": str(splits),
         "sha256_particion": _sha256(Path(splits)),
         "pseudosecuencias": str(pseudo),
         "sha256_pseudosecuencias": _sha256(Path(pseudo)),
         "ventana": w,
-        "tam_chunk": chunk_size,
-        "secuencias_en_el_almacen": int(len(seqs)),
+        "tam_chunk": stores.chunk_sizes,
+        "secuencias_por_almacen": stores.ns,
+        "desplazamiento_de_almacen": stores.offsets.tolist(),
+        "desplazamiento_de_chunk": stores.chunk_offsets.tolist(),
+        "secuencias_en_el_almacen": stores.total,
         "alelos": int(len(alleles)),
         "surcos_distintos": int(ps.pseudosecuencia.nunique()),
         "dim_pseudo_onehot": PSEUDO_LEN * len(AA),
@@ -390,7 +532,8 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
         "especie_de_familia": species_of_family,
         "filas": total,
         "por_split": summary,
-        "filas_centrado": int(arrays["centrado"].sum()),
+        "filas_centrado": (int(arrays["centrado"].sum())
+                           if has_centrado else None),
         "filas_con_pseudosecuencia": total,
         "filas_indistinguibles": _indistinguishable_rows(
             np.asarray(arrays["pos"]), np.asarray(arrays["alelo"]),
@@ -400,8 +543,15 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
         "nota_particion": "the partition is resolved PER SEQUENCE and the "
                           "script aborts if any sequence appears in two "
                           "splits, so the property is checked, not assumed",
-        "nota_direcciones": "pos is the position in sequences.txt; "
-                            "chunk = pos // tam_chunk and row = pos %% tam_chunk",
+        "nota_direcciones": "pos is the position in the CHAINED inventory of "
+                            "the stores: store = searchsorted("
+                            "desplazamiento_de_almacen, pos); chunk = "
+                            "desplazamiento_de_chunk[store] + (pos - "
+                            "desplazamiento_de_almacen[store]) // "
+                            "tam_chunk[store]; row = the remainder. The last "
+                            "chunk of the consolidated store holds 9,002 "
+                            "vectors and not 20,000, which is why new "
+                            "sequences cannot be appended behind it",
     }
     (out / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -457,10 +607,11 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
     import pyarrow.parquet as pq
 
     repo = Path(__file__).resolve().parents[4]
-    seqs, w, chunk_size = read_inventory(Path(embeddings))
+    stores = StoreSet(embeddings, verbose)
+    w = stores.w
     if verbose:
-        print(f"inventory: {len(seqs):,} sequences, w={w}, chunk={chunk_size:,}",
-              flush=True)
+        print(f"inventory: {stores.total:,} sequences in {len(stores.dirs)} "
+              f"store(s), w={w}, {stores.n_chunks:,} chunks", flush=True)
 
     aug_man = json.loads((Path(augmented) / "manifest.json").read_text())
     if not aug_man.get("solo_train"):
@@ -473,7 +624,7 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
               f"{aug_man['totales']['filas_de_salida']:,} rows", flush=True)
 
     ps, alleles, allele_to_idx, pseudo_idx = _load_pseudosequences(pseudo)
-    split_by_pos = _partition_map(seqs, splits, w, True)
+    split_by_pos = _partition_map(stores, splits, w, True)
 
     # --- the window -> alleles map, from windows_alelo.parquet -------------
     window_files = sorted(Path(fragments).rglob("windows_alelo.parquet"))
@@ -504,7 +655,7 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
                 species_of_family[fam] = d["especie"][0]
                 families.append(fam)
             frag = np.asarray(d["fragmento"], dtype=f"S{w}")
-            pos = _addresses(seqs, frag, str(path))
+            pos = _addresses(stores, frag, str(path))
             acc = np.fromiter(
                 (acc_ids.setdefault(a, len(acc_ids)) for a in d["accession"]),
                 dtype=np.int64, count=len(frag))
@@ -565,8 +716,8 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
                 d = b.to_pydict()
                 frag = np.asarray(d["fragmento"], dtype=f"S{w}")
                 orig = np.asarray(d["fragmento_original"], dtype=f"S{w}")
-                pos_variant = _addresses(seqs, frag, str(path))
-                pos_original = _addresses(seqs, orig, str(path))
+                pos_variant = _addresses(stores, frag, str(path))
+                pos_original = _addresses(stores, orig, str(path))
                 acc = np.fromiter((acc_ids.get(a, -1) for a in d["accession"]),
                                   dtype=np.int64, count=len(frag))
                 if (acc < 0).any():
@@ -673,14 +824,17 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
         "aumento_metodo": aug_man["metodo"],
         "aumento_manifest": str(Path(augmented) / "manifest.json"),
         "fragmentos": str(fragments),
-        "embeddings": str(embeddings),
+        "embeddings": [str(d) for d in stores.dirs],
         "particion": str(splits),
         "sha256_particion": _sha256(Path(splits)),
         "pseudosecuencias": str(pseudo),
         "sha256_pseudosecuencias": _sha256(Path(pseudo)),
         "ventana": w,
-        "tam_chunk": chunk_size,
-        "secuencias_en_el_almacen": int(len(seqs)),
+        "tam_chunk": stores.chunk_sizes,
+        "secuencias_por_almacen": stores.ns,
+        "desplazamiento_de_almacen": stores.offsets.tolist(),
+        "desplazamiento_de_chunk": stores.chunk_offsets.tolist(),
+        "secuencias_en_el_almacen": stores.total,
         "alelos": int(len(alleles)),
         "surcos_distintos": int(ps.pseudosecuencia.nunique()),
         "dim_pseudo_onehot": PSEUDO_LEN * len(AA),
@@ -704,8 +858,15 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
         "nota_grupo": "pos_original is the implicit group_id: the original and "
                       "its variants share it, and they are NOT independent "
                       "observations",
-        "nota_direcciones": "pos is the position in sequences.txt; "
-                            "chunk = pos // tam_chunk and row = pos %% tam_chunk",
+        "nota_direcciones": "pos is the position in the CHAINED inventory of "
+                            "the stores: store = searchsorted("
+                            "desplazamiento_de_almacen, pos); chunk = "
+                            "desplazamiento_de_chunk[store] + (pos - "
+                            "desplazamiento_de_almacen[store]) // "
+                            "tam_chunk[store]; row = the remainder. The last "
+                            "chunk of the consolidated store holds 9,002 "
+                            "vectors and not 20,000, which is why new "
+                            "sequences cannot be appended behind it",
     }
     (out / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -724,12 +885,34 @@ class AlleleDataset:
                  only_centered: bool = False,
                  only_originals: bool = False,
                  only_present_chunks: bool = False,
+                 variants_per_epoch: int | None = None,
                  verbose: bool = True) -> None:
         self.dir = Path(table)
         self.man = json.loads((self.dir / "manifest.json").read_text())
-        self.emb = Path(self.man["embeddings"])
+        # One store or several: the manifests of 2 and 13 Dec wrote a single
+        # string, the ones from 14 Dec on write a list. Both are accepted so
+        # the tables already on disk keep working.
+        emb = self.man["embeddings"]
+        self.emb_dirs = ([Path(emb)] if isinstance(emb, str)
+                         else [Path(d) for d in emb])
+        self.emb = self.emb_dirs[0]
         self.w = int(self.man["ventana"])
-        self.chunk_size = int(self.man["tam_chunk"])
+        sizes = self.man["tam_chunk"]
+        self.chunk_sizes = ([int(sizes)] if isinstance(sizes, int)
+                            else [int(s) for s in sizes])
+        self.chunk_size = self.chunk_sizes[0]
+        # Offsets come from the manifest when it has them; for the older
+        # single-store tables there is nothing to chain.
+        self.pos_offsets = np.asarray(
+            self.man.get("desplazamiento_de_almacen", [0]), dtype=np.int64)
+        self.chunk_offsets = np.asarray(
+            self.man.get("desplazamiento_de_chunk", [0]), dtype=np.int64)
+        if len(self.pos_offsets) != len(self.emb_dirs):
+            raise SystemExit(
+                f"ABORTED: {self.dir} names {len(self.emb_dirs)} stores and "
+                f"{len(self.pos_offsets)} offsets. Without one offset per "
+                f"store every address after the first store would be wrong, "
+                f"and wrong in silence.")
         self.dim = DIM_PROTT5
         self.dim_pseudo = int(self.man["dim_pseudo_onehot"])
         self.all_families = list(self.man["familias"])
@@ -780,19 +963,40 @@ class AlleleDataset:
             sel = mask if sel is None else (sel & mask)
             if verbose:
                 print(f"  {name:28s} -> {int(sel.sum()):12,}", flush=True)
+
+        # --- the variant budget, if there is one ---------------------------
+        self.variants_per_epoch = variants_per_epoch
+        self.verbose = verbose
+        self._base = None
+        self._buckets = 1
+        if variants_per_epoch is not None:
+            if "es_original" not in col:
+                raise SystemExit(
+                    f"ABORTED: {self.dir} has no 'es_original' column, so it "
+                    f"is not an augmented table and there are no variants to "
+                    f"budget for")
+            if variants_per_epoch < 1:
+                raise SystemExit(
+                    "ABORTED: variants_per_epoch must be at least 1; to train "
+                    "without variants use only_originals")
+            n_var = int(self.man["aumento_variantes_por_original"]) \
+                if "aumento_variantes_por_original" in self.man else 25
+            self._n_variants = n_var
+            self._buckets = max(1, int(round(n_var / variants_per_epoch)))
+            # The base mask is kept so each epoch can redraw; one byte a row,
+            # which on the augmented table is 1.2 GB -- the price of rotating
+            # the variants instead of fixing one subsample for the whole run.
+            self._base = sel
+            if verbose:
+                print(f"  variant budget: {variants_per_epoch} of {n_var} per "
+                      f"original, {self._buckets} rotating groups", flush=True)
+            sel = self._epoch_mask(0)
         self.sel = np.flatnonzero(sel)
         if not len(self.sel):
             raise SystemExit("ABORTED: no rows left after the filters")
 
-        # Only what was selected, now in memory: 10 bytes a row.
-        self.pos = np.asarray(col["pos"])[self.sel]
-        self.allele = np.asarray(col["alelo"])[self.sel]
-        self.y = np.asarray(col["label"])[self.sel].astype(np.float32)
-        self.family = np.asarray(col["familia"])[self.sel]
-        self.chunk = (self.pos // self.chunk_size).astype(np.int32)
-        self.row = (self.pos % self.chunk_size).astype(np.int32)
-        self.chunks = np.unique(self.chunk)
         self.return_indices = False
+        self._materialise()
 
         if only_present_chunks:
             there = np.array([self._path(c).exists() for c in self.chunks])
@@ -816,8 +1020,112 @@ class AlleleDataset:
                   f"{100 * self.y.mean():.4f} % | window {self.w} | "
                   f"chunks {len(self.chunks)}", flush=True)
 
+    def _materialise(self) -> None:
+        """Bring the selected rows into memory: 19 bytes a row."""
+        col = self.columns
+        self.pos = np.asarray(col["pos"])[self.sel]
+        self.allele = np.asarray(col["alelo"])[self.sel]
+        self.y = np.asarray(col["label"])[self.sel].astype(np.float32)
+        self.family = np.asarray(col["familia"])[self.sel]
+        self.chunk, self.row = self._decode(self.pos)
+        self.chunks = np.unique(self.chunk)
+
+    def _epoch_mask(self, epoch: int) -> np.ndarray:
+        """Base mask plus this epoch's share of the variants.
+
+        WHY A BUDGET AT ALL
+        -------------------
+        The augmented TRAIN is 1,233,997,804 rows: 47.5 M originals and 25
+        variants of each. One epoch over all of it reads **63 TB** of fp16
+        vectors, which on this array is 35 h at the single-stream ceiling and
+        56 h at the loader's measured rate. Ten epochs would be three weeks.
+        Wert2021 never paid that: `BLOSUMSIM` ran **on-batch** with `N_AUG=1`,
+        one variant per batch, so the augmentation was always a small part of
+        what the network saw (§0.7.6). The budget restores that regime over a
+        materialised augmentation: all the originals, every epoch, plus `k` of
+        the 25 variants of each.
+
+        WHY BY BUCKET AND NOT BY DRAWING PER ORIGINAL
+        ---------------------------------------------
+        Drawing k variants for each of 47.5 M originals means grouping 1,234 M
+        rows by `pos_original` once an epoch. The bucket does the same job
+        without the grouping: a variant's bucket is a hash of its original and
+        its mutated position, so an original's 25 variants are spread over the
+        buckets and each epoch takes one bucket. It is cheap, it is
+        reproducible from the epoch number alone, and -- the reason to prefer
+        it to picking k positions globally -- **two originals in the same epoch
+        get different mutated positions**, so an epoch is not "the one where
+        everything is mutated at residue 7".
+
+        WHAT IT COSTS SCIENTIFICALLY, AND IT MUST BE DECLARED
+        ----------------------------------------------------
+        Each epoch sees a different subset, so **the epochs are not passes over
+        the same data**: comparing a loss curve with the unaugmented arm's
+        epoch by epoch compares different things. What stays comparable is the
+        number of originals seen, which is the same in both arms.
+        """
+        if self._base is None:
+            raise RuntimeError("no variant budget was set")
+        if self._buckets <= 1:
+            return self._base
+        orig = self.columns["pos_original"]
+        mut = self.columns["pos_mutada"]
+        esorig = self.columns["es_original"]
+        want = int(epoch) % self._buckets
+        keep = np.zeros(len(self._base), dtype=bool)
+        # In slices, so the int64 intermediate never materialises over 1,234 M
+        # rows at once: that alone would be 10 GB.
+        step = 50_000_000
+        for a in range(0, len(keep), step):
+            sl = slice(a, min(a + step, len(keep)))
+            base = self._base[sl]
+            if not base.any():
+                continue
+            is_orig = np.asarray(esorig[sl]).astype(bool)
+            h = (np.asarray(orig[sl]).astype(np.int64) * np.int64(2654435761)
+                 + np.asarray(mut[sl]).astype(np.int64))
+            keep[sl] = base & (is_orig | ((h % self._buckets) == want))
+        return keep
+
+    def set_epoch(self, epoch: int) -> None:
+        """Redraw this epoch's variants. A no-op without a variant budget.
+
+        Call it before each epoch's `batches()`. Without a budget it does
+        nothing, so the training loop can call it unconditionally.
+        """
+        if self._base is None:
+            return
+        self.sel = np.flatnonzero(self._epoch_mask(epoch))
+        self._materialise()
+        if self.verbose:
+            print(f"  epoch {epoch}: {len(self.y):,} rows | prevalence "
+                  f"{100 * self.y.mean():.4f} %", flush=True)
+
+    def _decode(self, pos: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Global position -> (global chunk key, row inside its chunk).
+
+        With one store this is the old `pos // chunk` and `pos % chunk`. With
+        two it cannot be, because the consolidated store's last chunk holds
+        9,002 vectors instead of 20,000: continuing the division past it would
+        address every later position wrongly, and silently -- the vector read
+        would be the wrong one for the right sequence, with no metric to show
+        it. So each store is resolved in its own local space and the chunk keys
+        are chained.
+        """
+        pos = np.asarray(pos, dtype=np.int64)
+        s = np.searchsorted(self.pos_offsets, pos, side="right") - 1
+        local = pos - self.pos_offsets[s]
+        size = np.asarray(self.chunk_sizes, dtype=np.int64)[s]
+        ckey = self.chunk_offsets[s] + local // size
+        return ckey.astype(np.int32), (local % size).astype(np.int32)
+
+    def _store_of_chunk(self, c: int) -> tuple[int, int]:
+        s = int(np.searchsorted(self.chunk_offsets, int(c), side="right") - 1)
+        return s, int(c) - int(self.chunk_offsets[s])
+
     def _path(self, c: int) -> Path:
-        return self.emb / f"chunk_{int(c):06d}_residues.npy"
+        s, local = self._store_of_chunk(c)
+        return self.emb_dirs[s] / f"chunk_{local:06d}_residues.npy"
 
     def column(self, name: str) -> np.ndarray:
         """An optional column, restricted to the selected rows.
@@ -860,6 +1168,9 @@ class AlleleDataset:
                  # as a one-hot over the 351 labels instead of as its groove.
                  # Two bytes a row, and the one-hot is built on the GPU.
                  "alelo": self.allele[idx],
+                 # And the family index, for the coarsest arm: the allele
+                 # reduced to HLA-A / HLA-B / ... , eleven columns.
+                 "familia": self.family[idx],
                  "y": self.y[idx]}
         if self.return_indices:
             batch["idx"] = idx
@@ -976,20 +1287,30 @@ class AlleleDataset:
         the order the `.npy` rows were written, and the inventory says which
         sequence every `pos` should be.
         """
-        seqs, w, chunk_size = read_inventory(self.emb)
-        if w != self.w or chunk_size != self.chunk_size:
-            print(f"FAILED: the store says w={w}, chunk={chunk_size} and the "
-                  f"table says w={self.w}, chunk={self.chunk_size}")
+        stores = StoreSet(self.emb_dirs, verbose=False)
+        if stores.w != self.w or stores.chunk_sizes != self.chunk_sizes:
+            print(f"FAILED: the stores say w={stores.w}, "
+                  f"chunk={stores.chunk_sizes} and the table says w={self.w}, "
+                  f"chunk={self.chunk_sizes}")
+            return False
+        if (stores.offsets.tolist() != self.pos_offsets.tolist()
+                or stores.chunk_offsets.tolist()
+                != self.chunk_offsets.tolist()):
+            print(f"FAILED: the chaining of the stores has changed since the "
+                  f"table was built ({stores.offsets.tolist()} vs "
+                  f"{self.pos_offsets.tolist()}). Every address after the "
+                  f"first store would be wrong.")
             return False
         rng = np.random.default_rng(seed)
         idx = rng.choice(len(self.y), min(n, len(self.y)), replace=False)
         failures = 0
         for c in np.unique(self.chunk[idx]):
-            lines = (self.emb /
-                     f"chunk_{int(c):06d}_seq.txt").read_text().split("\n")
+            s, local = self._store_of_chunk(c)
+            lines = (self.emb_dirs[s] /
+                     f"chunk_{local:06d}_seq.txt").read_text().split("\n")
             where = idx[self.chunk[idx] == c]
             for i in where:
-                expected = seqs[self.pos[i]].decode()
+                expected = stores.seq_at(self.pos[i]).decode()
                 if lines[self.row[i]] != expected:
                     failures += 1
                     if failures <= 3:
@@ -1024,7 +1345,11 @@ def main() -> int:
                     help="augment_blosum62.py output directory, with its "
                          "manifest.json")
     ap.add_argument("--fragments", type=Path)
-    ap.add_argument("--embeddings", type=Path)
+    ap.add_argument("--embeddings", type=Path, nargs="+",
+                    help="one or more embedding stores, IN THE ORDER THEY ARE "
+                         "CHAINED. The order is part of every address the "
+                         "table stores: giving them in another order later "
+                         "would read wrong vectors without any sign of it.")
     ap.add_argument("--splits", type=Path)
     ap.add_argument("--pseudo", type=Path)
     ap.add_argument("--out", type=Path, required=True)
@@ -1032,6 +1357,12 @@ def main() -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--only-present-chunks", action="store_true")
     ap.add_argument("--only-originals", action="store_true")
+    ap.add_argument("--variantes-por-epoca", type=int, default=None,
+                    dest="variants_per_epoch",
+                    help="how many of the 25 BLOSUM variants of each original "
+                         "an epoch sees. Without it an epoch is all 1,234 M "
+                         "rows, 63 TB of reads. With 2 it is about three times "
+                         "the unaugmented arm, and the variants rotate.")
     ap.add_argument("--n", type=int, default=20_000)
     a = ap.parse_args()
     if a.build and a.build_augmented:
@@ -1058,6 +1389,7 @@ def main() -> int:
         return 0
     ds = AlleleDataset(a.out, split=a.split,
                        only_originals=a.only_originals,
+                       variants_per_epoch=a.variants_per_epoch,
                        only_present_chunks=a.only_present_chunks)
     if a.selftest:
         return 0 if ds.selftest(a.n) else 1

@@ -257,6 +257,16 @@ def main() -> int:
                           "has to be inspected by eye. The tables run to millions of\n"
                           "rows and their CSV can be two orders of magnitude bigger."))
     ap.add_argument("--only", action="append", default=None)
+    ap.add_argument("--only-fragments", type=Path, default=None,
+                    help=("file with one 25-aa fragment sequence per line: only "
+                          "these are augmented. Added on 14 Dec 2026 to augment "
+                          "only what tcell brought in, since the variants of the "
+                          "fragments that were already there were generated and "
+                          "embedded in their day, and redoing them would mean "
+                          "~1.1 billion rows and some 21 TB of embeddings for "
+                          "nothing. It filters by SEQUENCE and not by key "
+                          "because that is what decides whether the vector is "
+                          "already in the store."))
     args = ap.parse_args()
 
     blosum = load_blosum62()
@@ -285,6 +295,19 @@ def main() -> int:
                  len(S), len(train), 100 * len(train) / max(1, len(S)),
                  len(train_keys))
     del S, train, label
+
+    solo_frag: set[str] | None = None
+    if args.only_fragments is not None:
+        if not args.only_fragments.exists():
+            logging.error("%s does not exist", args.only_fragments)
+            return 2
+        solo_frag = {ln.strip() for ln in
+                     args.only_fragments.read_text().splitlines() if ln.strip()}
+        if not solo_frag:
+            logging.error("%s is empty: an augmentation of nothing would be a "
+                          "silent failure", args.only_fragments)
+            return 2
+        logging.info("--only-fragments: %d secuencias", len(solo_frag))
 
     # `windows_alelo.parquet` goes first when it exists: it is the current
     # table, already without the rows left without a pseudosequence. But it
@@ -332,6 +355,11 @@ def main() -> int:
         ]
         d = d[pd.Series(in_train, index=d.index)]
         n_train = len(d)
+        if solo_frag is not None:
+            antes = len(d)
+            d = d[d["fragmento"].isin(solo_frag)]
+            logging.info("  %s: --only-fragments deja %d de %d filas de TRAIN",
+                         rel, len(d), antes)
         if args.only_positives:
             d = d[d["label"] == 1]
 

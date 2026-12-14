@@ -99,9 +99,16 @@ def _sha256(p: Path) -> str:
 
 
 def needed_accessions(clean: Path) -> dict[str, set[str]]:
-    """Accessions the clean dataset needs, split by species."""
+    """Accessions the clean dataset needs, split by species.
+
+    Since 14 Dec 2026 it reads BOTH exports, `mhc` and `tcell`, because Laura
+    decided on that date to work with the two of them, as Guillen 2021 and
+    Sanchez 2024 did (their IEDB query was `T cell AND MHC analysis`). Reading
+    only `mhc` left out the 361 parent proteins that `tcell` adds, 100 of them
+    with no sequence anywhere in the store.
+    """
     need: dict[str, set[str]] = {"human": set(), "mouse": set()}
-    for f in sorted(clean.rglob("mhc_export_full_slim.parquet")):
+    for f in sorted(clean.rglob("*_export_full_slim.parquet")):
         d = pd.read_parquet(f, columns=["epitope__molecule_parent_iri"])
         sp = "human" if "/human/" in str(f) else "mouse"
         ids = d["epitope__molecule_parent_iri"].dropna().map(

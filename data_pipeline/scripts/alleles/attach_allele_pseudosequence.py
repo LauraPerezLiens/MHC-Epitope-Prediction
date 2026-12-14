@@ -106,6 +106,14 @@ INPUT_COLS = ("especie", "clase", "familia", "accession", "fragmento",
               "frag_inicio", "frag_fin", "label", "alelos", "n_alelos",
               "epitopos", "pmids", "centrado", "centrado_label")
 
+# The ones without which the expansion cannot be done at all. The rest are
+# carried over when the generator wrote them: `centrado` and `centrado_label`
+# came from the generator that folded the centred variant in as a column, and
+# the sliding generator of 14 Dec does not write them. Asking for a column that
+# is not there made this step abort after the embeddings had already run.
+REQUIRED_COLS = ("especie", "clase", "familia", "accession", "fragmento",
+                 "label", "alelos", "n_alelos")
+
 KEY = ["familia", "accession", "fragmento"]
 
 
@@ -133,7 +141,8 @@ def _sha256(p: Path) -> str:
 
 
 def expand_family(d: pd.DataFrame, ps: dict[str, str], nx: dict[str, int],
-                  seed: int, family: str) -> tuple[pd.DataFrame, dict]:
+                  seed: int, family: str,
+                  vocab: set[str] | None = None) -> tuple[pd.DataFrame, dict]:
     """One row per (window, allele). Returns (table, report)."""
     rep: dict = {"familia": family, "ventanas": int(len(d))}
 
@@ -149,9 +158,11 @@ def expand_family(d: pd.DataFrame, ps: dict[str, str], nx: dict[str, int],
     P["alelo"] = [a for lst in lists for a in lst]
     rep["positivos_expandidos"] = int(len(P))
 
-    has = P.alelo.isin(ps)
+    has = P.alelo.isin(ps if vocab is None else vocab)
     dropped = P.loc[~has]
-    rep["positivos_sin_pseudosecuencia"] = int(len(dropped))
+    rep["positivos_fuera_del_vocabulario"] = int(len(dropped))
+    rep["positivos_sin_pseudosecuencia"] = int(
+        (~P.alelo.isin(ps)).sum()) if len(P) else 0
     rep["alelos_sin_pseudosecuencia"] = (
         dropped.alelo.value_counts().to_dict() if len(dropped) else {})
     P = P.loc[has]
@@ -191,7 +202,8 @@ def expand_family(d: pd.DataFrame, ps: dict[str, str], nx: dict[str, int],
 
     out = pd.concat([P, N], ignore_index=True)
     out["pseudosecuencia"] = out.alelo.map(ps)
-    out["n_x"] = out.alelo.map(nx).astype("int8")
+    out["tiene_pseudosecuencia"] = out.pseudosecuencia.notna()
+    out["n_x"] = out.alelo.map(nx).fillna(-1).astype("int8")
     # Stable and useful order: groups by protein and walks the sequence.
     out = out.sort_values(["accession", "frag_inicio", "alelo"],
                           kind="stable").reset_index(drop=True)
@@ -215,6 +227,12 @@ def main() -> int:
     ap.add_argument("--out-splits", type=Path,
                     help="where to write the filtered partition")
     ap.add_argument("--seed", type=int, default=20261201)
+    ap.add_argument("--keep-unresolved", action="store_true",
+                    help=("keep the alleles with no pseudosequence: the\n"
+                          "vocabulary becomes every label in the table, "
+                          "which is what the one-hot arm needs. Their "
+                          "`pseudosecuencia` comes out null and "
+                          "`tiene_pseudosecuencia` False."))
     ap.add_argument("--format", choices=("parquet", "csv", "both"),
                     default="parquet",
                     help=("only Parquet by default (decision of 27 Nov); the CSV "
@@ -228,6 +246,24 @@ def main() -> int:
     resolved = T[T.pseudosecuencia.notna()]
     PS = dict(zip(resolved.alelo, resolved.pseudosecuencia))
     NX = dict(zip(resolved.alelo, resolved.n_x.astype(int)))
+    # 14 Dec 2026, Laura's decision: the allele goes in as a ONE-HOT, so an
+    # allele does NOT need a pseudosequence to be usable — `HLA-A2` is a
+    # perfectly good category even though it cannot be placed in groove space.
+    # With `--keep-unresolved` the vocabulary is every label in the table (450
+    # with tcell in, against 364 with a pseudosequence) and the rows whose
+    # allele has none are KEPT, with `pseudosecuencia` null and
+    # `tiene_pseudosecuencia` False. That recovers 7,024 positive windows
+    # (0.116 %) that dropping them would lose, and it leaves both arms available
+    # from a single table: one-hot with 450 or restricted to 364, and
+    # pseudosequence with those same 364.
+    #
+    # What it costs, stated: the 86 extra labels are mostly LOWER RESOLUTION
+    # than the resolved ones —`HLA-A2` contains `HLA-A*02:01`, `*02:06` and the
+    # rest— so as one-hot columns the model treats as unrelated two categories
+    # where one contains the other. It is not a defect the serotypes introduce:
+    # one-hot expresses no kinship between ANY pair of alleles, which is
+    # precisely what the pseudosequence adds.
+    VOCAB = set(T.alelo.astype(str)) if args.keep_unresolved else set(PS)
     if any(len(v) != 34 for v in PS.values()):
         print("ERROR: there are pseudosequences that are not 34 aa long",
               file=sys.stderr)
@@ -247,8 +283,15 @@ def main() -> int:
 
     for f in files:
         species, cls, family = f.parts[-4], f.parts[-3], f.parts[-2]
-        d = pq.read_table(f, columns=list(INPUT_COLS)).to_pandas()
-        out, rep = expand_family(d, PS, NX, args.seed, family)
+        have = set(pq.ParquetFile(f).schema_arrow.names)
+        missing = [c for c in REQUIRED_COLS if c not in have]
+        if missing:
+            print(f"ABORTA: a {f} le faltan columnas imprescindibles "
+                  f"{missing}", file=sys.stderr)
+            return 3
+        cols = [c for c in INPUT_COLS if c in have]
+        d = pq.read_table(f, columns=cols).to_pandas()
+        out, rep = expand_family(d, PS, NX, args.seed, family, VOCAB)
         if "error" in rep:
             print(f"ERROR in {family}: {rep['error']}", file=sys.stderr)
             return 3
@@ -285,16 +328,37 @@ def main() -> int:
         alive = pd.concat(live_keys, ignore_index=True).drop_duplicates()
         before = len(S)
         S2 = S.merge(alive, on=KEY, how="inner")
-        # The check that matters: no output key may be left without a partition.
-        # Training with rows that have no split would be a silent failure.
-        if len(S2) != len(alive):
-            missing = alive.merge(S[KEY].drop_duplicates(), on=KEY,
-                                  how="left", indicator=True)
-            missing = missing[missing._merge == "left_only"]
+        # The check that matters: no output key may be left without a
+        # partition. Training with rows that have no split would be a silent
+        # failure.
+        #
+        # It compares KEY SETS and not row counts. Counting rows was wrong and
+        # on 14 Dec it aborted a run that was fine, printing "0 output keys are
+        # not in the partition": the partition legitimately holds 3,642 repeated
+        # keys (7,284 rows), because labelling by COORDINATE leaves two rows for
+        # the same 25-mer of the same protein when the protein has a tandem
+        # repeat and the epitope falls inside only one of the two copies
+        # (A7XUY5 of H2-D, positions 412 and 454). Both copies carry the same
+        # split, so the inner merge returns more rows than `alive` has keys and
+        # a count comparison fails on correct data.
+        missing = alive.merge(S[KEY].drop_duplicates(), on=KEY,
+                              how="left", indicator=True)
+        missing = missing[missing._merge == "left_only"]
+        if len(missing):
             print(f"\nERROR: {len(missing):,} output keys are not in the "
                   f"partition {args.splits}", file=sys.stderr)
             print(missing.head(10).to_string(), file=sys.stderr)
             return 3
+        # The duplicates add nothing to a key -> split map and would travel on
+        # into everything downstream, so the written partition is deduplicated;
+        # how many there were stays on record.
+        repeated = int(len(S2) - len(S2.drop_duplicates(KEY)))
+        clashing = int(S2.groupby(KEY).split.nunique().gt(1).sum())
+        if clashing:
+            print(f"\nERROR: {clashing:,} keys with more than one split in "
+                  f"{args.splits}", file=sys.stderr)
+            return 3
+        S2 = S2.drop_duplicates(KEY)
         if args.out_splits:
             args.out_splits.mkdir(parents=True, exist_ok=True)
             ps_out = args.out_splits / "splits.parquet"
@@ -307,6 +371,11 @@ def main() -> int:
             "claves_antes": int(before),
             "claves_despues": int(len(S2)),
             "claves_retiradas": int(before - len(S2)),
+            "claves_repetidas_deduplicadas": repeated,
+            "nota_repetidas": "labelling by coordinate leaves two rows for the "
+                              "same 25-mer of the same protein when the protein "
+                              "has a tandem repeat and the epitope falls inside "
+                              "only one copy; both carried the same split",
             "por_split": {str(k): int(v) for k, v in share.items()},
             "nota": ("se FILTRA, no se recalcula: recalcular cambiaria las "
                      "componentes conexas y romperia la correspondencia con los "
