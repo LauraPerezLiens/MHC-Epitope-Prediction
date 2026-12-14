@@ -11,9 +11,11 @@ same batches in the same order:
   `lr`         Linear(w*1024 -> 1)                       the plain LR
   `lr_pseudo`  Linear(w*1024 + 714 -> 1)                 LR, allele as groove
   `lr_onehot`  Linear(w*1024 + 351 -> 1)                 LR, allele as one-hot
+  `lr_familia` Linear(w*1024 + 11 -> 1)                  LR, allele as family
   `mlp`        w*1024 -> 512 -> 128 -> 1                 the historical shape
   `mlp_pseudo` w*1024 -> 512 -> 128, concat 714 -> 1     MLP, allele as groove
   `mlp_onehot` w*1024 -> 512 -> 128, concat 351 -> 1     MLP, allele as one-hot
+  `mlp_familia` w*1024 -> 512 -> 128, concat 11 -> 1     MLP, allele as family
 
 The shape is the one Laura asked for: **the allele enters concatenated to the
 penultimate layer**, not at the input. That is late fusion: the two hidden
@@ -113,7 +115,8 @@ from training_common import _git_commit, _sha256, metrics  # noqa: E402
 
 
 def build_models(nn, flat_dim: int, pseudo_dim: int, onehot_dim: int,
-                 dropout: float, hidden: tuple[int, ...] = (512, 128)):
+                 family_dim: int, dropout: float,
+                 hidden: tuple[int, ...] = (512, 128)):
     """The six models. Those with the allele need their own class: the allele
     vector is concatenated, so they are not sequential.
 
@@ -166,19 +169,29 @@ def build_models(nn, flat_dim: int, pseudo_dim: int, onehot_dim: int,
     return {"lr": nn.Linear(flat_dim, 1),
             "lr_pseudo": Concat(pseudo_dim),
             "lr_onehot": Concat(onehot_dim),
+            "lr_familia": Concat(family_dim),
             "mlp": mlp(flat_dim),
             "mlp_pseudo": MlpAllele(pseudo_dim),
-            "mlp_onehot": MlpAllele(onehot_dim)}
+            "mlp_onehot": MlpAllele(onehot_dim),
+            "mlp_familia": MlpAllele(family_dim)}
 
 
 # The models that receive a (peptide, allele) tuple instead of one tensor, and
 # which of the two allele encodings each one gets.
 WITH_PSEUDO = ("lr_pseudo", "mlp_pseudo")
 WITH_ONEHOT = ("lr_onehot", "mlp_onehot")
-WITH_ALLELE = WITH_PSEUDO + WITH_ONEHOT
+# The coarsest arm Laura asked for on 13 Dec: the allele reduced to its family,
+# HLA-A / HLA-B / ... , eleven columns instead of 450. It is the floor of the
+# three encodings and it is the one the historical pipeline effectively had,
+# because §0.6 showed it put 276 alleles into 11 family labels. If the 450-wide
+# one-hot does not beat it, the allele's identity is adding nothing over
+# knowing which family measured the peptide.
+WITH_FAMILY = ("lr_familia", "mlp_familia")
+WITH_ALLELE = WITH_PSEUDO + WITH_ONEHOT + WITH_FAMILY
 
 # The order of the docstring's table, and the one `--models` uses.
-MODELS = ("lr", "lr_pseudo", "lr_onehot", "mlp", "mlp_pseudo", "mlp_onehot")
+MODELS = ("lr", "lr_pseudo", "lr_onehot", "lr_familia",
+          "mlp", "mlp_pseudo", "mlp_onehot", "mlp_familia")
 
 
 def breakdown(key: np.ndarray, names: list[str] | None, idx: np.ndarray,
@@ -221,6 +234,17 @@ def main() -> int:
     ap_.add_argument("--no-pseudo", action="store_true",
                      help="drop the two models that take the allele as its "
                           "34-position groove")
+    ap_.add_argument("--no-familia", action="store_true",
+                     help="leave out the two models that encode the allele as "
+                          "its family alone")
+    ap_.add_argument("--variantes-por-epoca", type=int, default=None,
+                     dest="variants_per_epoch",
+                     help="augmented table only: how many of the 25 BLOSUM "
+                          "variants of each original an epoch sees. Without "
+                          "it an epoch is all 1,234 M rows and 63 TB of "
+                          "reads, which is 35-56 h. With 2 it is about three "
+                          "times the unaugmented arm and the variants rotate, "
+                          "so over the epochs all 25 get seen.")
     ap_.add_argument("--no-onehot", action="store_true",
                      help="drop the two models that take the allele as a "
                           "one-hot over the 351 labels")
@@ -251,6 +275,17 @@ def main() -> int:
     ap_.add_argument("--species", nargs="*", default=None)
     ap_.add_argument("--only-centered", action="store_true",
                      help="the centred subset only (§0.20.9 bis)")
+    ap_.add_argument("--sonda-cada", type=int, default=0,
+                     metavar="LOTES",
+                     help="every how many TRAIN batches to score the "
+                          "VALIDATION PROBE. 0 disables it and only the "
+                          "epoch-end VALIDATION is scored. 100 batches "
+                          "of 2,048 is about 10 chunks of the store.")
+    ap_.add_argument("--sonda-filas", type=int, default=50_000,
+                     metavar="FILAS",
+                     help="rows of VALIDATION in the probe. They are "
+                          "drawn once, read once and kept in RAM, so a "
+                          "probe costs a forward pass and no disk.")
     ap_.add_argument("--patience", type=int, default=3)
     ap_.add_argument("--seed", type=int, default=42)
     ap_.add_argument("--chunks-in-memory", type=int, default=12)
@@ -270,10 +305,11 @@ def main() -> int:
     # no model must fail in the first second, not at the end of the load.
     chosen = [k for k in (args.models or MODELS)
               if not (args.no_pseudo and k in WITH_PSEUDO)
-              and not (args.no_onehot and k in WITH_ONEHOT)]
+              and not (args.no_onehot and k in WITH_ONEHOT)
+              and not (args.no_familia and k in WITH_FAMILY)]
     if not chosen:
         ap_.error(f"--models {' '.join(args.models or ())} together with "
-                  f"--no-pseudo/--no-onehot leaves no model")
+                  f"--no-pseudo/--no-onehot/--no-familia leaves no model")
 
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -296,9 +332,31 @@ def main() -> int:
                   species=args.species, only_centered=args.only_centered,
                   only_present_chunks=args.only_present_chunks)
     print("TRAIN:", flush=True)
-    tr = AlleleDataset(split="train", **common)
+    tr = AlleleDataset(split="train",
+                       variants_per_epoch=args.variants_per_epoch, **common)
     print("VALIDATION:", flush=True)
     va = AlleleDataset(split="val", **common)
+    # --- the VALIDATION probe ---------------------------------------------
+    # A learning curve needs VALIDATION scored OFTEN, and the full split cannot
+    # be: 5.4 M rows read from the store take minutes, so scoring it every ten
+    # chunks would cost more than the training. The probe is a fixed random
+    # sample of VALIDATION, drawn once with the run's seed, **read once** and
+    # kept in RAM: after that a probe is one forward pass and not a single disk
+    # read. Fixed and not redrawn, so that successive points differ by what the
+    # network learnt and not by which rows came up.
+    probe = None
+    if args.sonda_cada:
+        print("VALIDATION PROBE:", flush=True)
+        probe = AlleleDataset(split="val", verbose=False, **common)
+        n_take = min(args.sonda_filas, len(probe.sel))
+        take = np.sort(np.random.default_rng(args.seed).choice(
+            len(probe.sel), size=n_take, replace=False))
+        probe.sel = probe.sel[take]
+        probe._materialise()
+        print(f"  {n_take:,} rows of {len(va.sel):,}, prevalence "
+              f"{100 * float(probe.y.mean()):.2f} % "
+              f"(VALIDATION {100 * float(va.y.mean()):.2f} %)", flush=True)
+
     te = None
     if args.test:
         print("TEST:", flush=True)
@@ -306,14 +364,17 @@ def main() -> int:
 
     w, flat_dim = tr.w, tr.w * DIM_PROTT5
     pseudo_dim, n_alleles = tr.dim_pseudo, tr.n_alleles
+    n_families = len(tr.all_families)
     hidden = tuple(args.hidden)
     body = " -> ".join(str(h) for h in hidden)
-    models = build_models(nn, flat_dim, pseudo_dim, n_alleles, args.dropout,
-                          hidden)
+    models = build_models(nn, flat_dim, pseudo_dim, n_alleles, n_families,
+                          args.dropout, hidden)
     if args.no_pseudo:
         models = {k: v for k, v in models.items() if k not in WITH_PSEUDO}
     if args.no_onehot:
         models = {k: v for k, v in models.items() if k not in WITH_ONEHOT}
+    if args.no_familia:
+        models = {k: v for k, v in models.items() if k not in WITH_FAMILY}
     if args.models:
         models = {k: v for k, v in models.items() if k in args.models}
     models = {k: m.to(dev) for k, m in models.items()}
@@ -343,8 +404,10 @@ def main() -> int:
 
     eye = torch.eye(len(AA), dtype=torch.float32, device=dev)
     eye_allele = torch.eye(n_alleles, dtype=torch.float32, device=dev)
+    eye_family = torch.eye(n_families, dtype=torch.float32, device=dev)
     need_pseudo = any(k in WITH_PSEUDO for k in models)
     need_onehot = any(k in WITH_ONEHOT for k in models)
+    need_family = any(k in WITH_FAMILY for k in models)
 
     def prepare(batch):
         """Build the input ON THE GPU: standardised, flattened, allele one-hot.
@@ -367,14 +430,17 @@ def main() -> int:
         """
         X = _to_device(batch["prott5"], "prott5").float()
         X = ((X - mean) / std).reshape(X.shape[0], -1)
-        groove = onehot = None
+        groove = onehot = family = None
+        if need_family:
+            family = eye_family[_to_device(batch["familia"], "familia").long()]
         if need_pseudo:
             groove = eye[_to_device(batch["pseudo"], "pseudo").long()].reshape(
                 X.shape[0], -1)
         if need_onehot:
             onehot = eye_allele[_to_device(batch["alelo"], "alelo").long()]
         return {k: ((X, groove) if k in WITH_PSEUDO else
-                    (X, onehot) if k in WITH_ONEHOT else X) for k in models}
+                    (X, onehot) if k in WITH_ONEHOT else
+                    (X, family) if k in WITH_FAMILY else X) for k in models}
 
     @torch.no_grad()
     def evaluate(ds, name):
@@ -413,12 +479,52 @@ def main() -> int:
             flush=True)
         return res
 
+    # --- the probe, read once into RAM ------------------------------------
+    probe_batches: list[dict] = []
+    if probe is not None:
+        t_probe = time.time()
+        for b in probe.batches(batch_size=args.batch, shuffle=False,
+                               random_mmap=True, indices=False):
+            probe_batches.append({"prott5": np.array(b["prott5"], copy=True),
+                                  "familia": np.array(b["familia"], copy=True),
+                                  "alelo": np.array(b["alelo"], copy=True),
+                                  "pseudo": (np.array(b["pseudo"], copy=True)
+                                             if "pseudo" in b else None),
+                                  "y": np.array(b["y"], copy=True)})
+        gb = sum(x["prott5"].nbytes for x in probe_batches) / 1e9
+        print(f"probe in RAM: {len(probe_batches)} batches, {gb:.2f} GB, read "
+              f"in {time.time() - t_probe:.0f} s", flush=True)
+
+    @torch.no_grad()
+    def probe_eval(ep: int, nb: int) -> dict:
+        """AP and ROC-AUC of the probe, without touching the disk."""
+        for m in models.values():
+            m.eval()
+        ys, logits = [], {k: [] for k in models}
+        for b in probe_batches:
+            inputs = prepare(b)
+            for k, m in models.items():
+                logits[k].append(m(inputs[k]).squeeze(1).float().cpu().numpy())
+            ys.append(b["y"])
+        y = np.concatenate(ys)
+        res = {k: metrics(y, np.concatenate(v)) for k, v in logits.items()}
+        print(f"    [probe ep {ep} batch {nb:,}] " + " | ".join(
+            f"{k} AP {res[k].get('ap', float('nan')):.4f} "
+            f"ROC {res[k].get('roc_auc', float('nan')):.4f}" for k in models),
+            flush=True)
+        for m in models.values():
+            m.train()
+        return res
+
     hist = (args.out / "history.jsonl").open("a")
     best = {k: {"ap": -1.0, "epoca": None} for k in models}
     no_improvement = 0
     t0 = time.time()
 
     for ep in range(1, args.epochs + 1):
+        # With a variant budget this redraws which variants this epoch sees;
+        # without one it does nothing, so the loop need not know.
+        tr.set_epoch(ep)
         for m in models.values():
             m.train()
         running = {k: 0.0 for k in models}
@@ -443,6 +549,16 @@ def main() -> int:
                 print(f"  epoch {ep} batch {n_batches:,} | {rate:,.0f} ex/s | "
                       + " ".join(f"{k} {running[k]/n_batches:.4f}"
                                  for k in models), flush=True)
+            if probe_batches and n_batches % args.sonda_cada == 0:
+                pr = probe_eval(ep, n_batches)
+                hist.write(json.dumps({"type": "probe", "epoca": ep,
+                                       "lote": n_batches,
+                                       "filas_vistas": n_batches * args.batch,
+                                       "perdida_train": {
+                                           k: running[k] / n_batches
+                                           for k in models},
+                                       "sonda": pr}) + "\n")
+                hist.flush()
             if args.max_batches and n_batches >= args.max_batches:
                 break
 
@@ -497,6 +613,15 @@ def main() -> int:
         "capas_ocultas": list(hidden),
         "dim_pseudo_onehot": int(pseudo_dim),
         "dim_onehot_alelo": int(n_alleles),
+        "dim_onehot_familia": int(n_families),
+        "variantes_por_epoca": args.variants_per_epoch,
+        "nota_presupuesto_de_variantes": (
+            f"each epoch saw every original plus {args.variants_per_epoch} of "
+            f"the 25 BLOSUM variants of each, rotating, so THE EPOCHS ARE NOT "
+            f"PASSES OVER THE SAME DATA and `filas.train` is one epoch's count, "
+            f"not the table's. What is comparable with the unaugmented arm is "
+            f"the number of originals per epoch, which is the same."
+            if args.variants_per_epoch else None),
         "filas": {"train": len(tr), "val": len(va),
                   "test": (len(te) if te is not None else None)},
         "prevalencia": {"train": float(tr.y.mean()), "val": float(va.y.mean()),
@@ -514,6 +639,7 @@ def main() -> int:
             "lr": "Linear(w*1024 -> 1)",
             "lr_pseudo": f"Linear(w*1024 + 34*21={pseudo_dim} -> 1)",
             "lr_onehot": f"Linear(w*1024 + {n_alleles} -> 1)",
+            "lr_familia": f"Linear(w*1024 + {n_families} -> 1)",
             "mlp": f"w*1024 -> {body} -> 1, LayerNorm + GELU + Dropout",
             "mlp_pseudo": f"w*1024 -> {body}, concat groove one-hot "
                           f"{pseudo_dim}, -> 1 (late fusion: the allele enters "
@@ -522,6 +648,9 @@ def main() -> int:
                           f"{n_alleles}, -> 1 (late fusion, same shape as "
                           f"mlp_pseudo: the only difference is how the allele "
                           f"is encoded)",
+            "mlp_familia": f"w*1024 -> {body}, concat family one-hot "
+                           f"{n_families}, -> 1 (late fusion, same shape "
+                           f"again: the floor of the three encodings)",
         },
         "protocolo": ("partition by protein-fragment components resolved per "
                       "sequence and checked; selection on VALIDATION; "
