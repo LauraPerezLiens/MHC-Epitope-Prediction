@@ -108,6 +108,23 @@ AA = "ACDEFGHIKLMNPQRSTVWXY"          # the 20 canonical residues and X
 AA_IDX = {c: i for i, c in enumerate(AA)}
 PSEUDO_LEN = 34
 SPLITS = ("train", "val", "test")
+
+# The two window-table filenames this loader reads. They carry the SAME schema
+# and differ only in granularity: `windows_alelo.parquet` has one row per
+# (window, allele) and is what the pseudosequence and allele-one-hot arms need;
+# `windows_una_por_ventana.parquet` is its collapse to one row per window, which
+# is what the family arm needs so a promiscuous window is not counted once per
+# allele. They were given different names on 15 Dec 2026 precisely because a
+# column listing cannot tell them apart. A directory holds one or the other.
+WINDOW_TABLE_NAMES = ("windows_alelo.parquet", "windows_una_por_ventana.parquet")
+
+
+def _window_table_files(fragments: Path) -> list[Path]:
+    """Every window table under `fragments`, whichever of the two names it uses."""
+    files: list[Path] = []
+    for name in WINDOW_TABLE_NAMES:
+        files.extend(Path(fragments).rglob(name))
+    return sorted(files)
 DIM_PROTT5 = 1024
 
 
@@ -437,9 +454,10 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
     split_by_pos = _partition_map(stores, splits, w, verbose)
 
     # --- the rows ---
-    files = sorted(Path(fragments).rglob("windows_alelo.parquet"))
+    files = _window_table_files(fragments)
     if not files:
-        raise SystemExit(f"ABORTED: no windows_alelo.parquet under {fragments}")
+        raise SystemExit(f"ABORTED: no {' nor '.join(WINDOW_TABLE_NAMES)} "
+                         f"under {fragments}")
     # `centrado` is optional: it came from the generator that folded the
     # centred variant in as a column, and the sliding generator of 14 Dec does
     # not write it. Without it the `only_centered` arm simply does not exist
@@ -627,9 +645,10 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
     split_by_pos = _partition_map(stores, splits, w, True)
 
     # --- the window -> alleles map, from windows_alelo.parquet -------------
-    window_files = sorted(Path(fragments).rglob("windows_alelo.parquet"))
+    window_files = _window_table_files(fragments)
     if not window_files:
-        raise SystemExit(f"ABORTED: no windows_alelo.parquet under {fragments}")
+        raise SystemExit(f"ABORTED: no {' nor '.join(WINDOW_TABLE_NAMES)} "
+                         f"under {fragments}")
     families: list[str] = []
     species_of_family: dict[str, str] = {}
     acc_ids: dict[str, int] = {}
@@ -680,7 +699,7 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
                 val_test[fam] = fresh if previous is None else tuple(
                     np.concatenate([a, b_]) for a, b_ in zip(previous, fresh))
         if current_family in per_family:
-            raise SystemExit(f"ABORTED: two windows_alelo.parquet of the same "
+            raise SystemExit(f"ABORTED: two window tables of the same "
                              f"family {current_family}")
         k = np.concatenate(keys)
         order = np.argsort(k, kind="stable")

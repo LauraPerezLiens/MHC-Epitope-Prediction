@@ -32,6 +32,20 @@ of `alelos`. For the family arm the choice is immaterial (every row of a window
 carries the same family), and for anything else the per-allele table is the one
 to use.
 
+THE OUTPUT FILE IS NAMED DIFFERENTLY ON PURPOSE (15 Dec 2026)
+--------------------------------------------------------------
+The input is `windows_alelo.parquet` and the output is
+`windows_una_por_ventana.parquet`. Until 15 Dec both carried the same name, and
+since the collapse keeps the schema untouched the two tables were
+indistinguishable by anything but their row count -- which is precisely what
+distinguishes them, and the one thing a column listing does not show. Two files
+with the same name, the same columns and a different granularity is a trap:
+pointing a run at the wrong directory would train on 58,002,669 rows at 18.20 %
+prevalence instead of 53,509,748 at 11.34 %, and nothing would fail.
+
+The consumers (`allele_dataset.py`, `build_splits.py`, `augment_blosum62.py`)
+accept BOTH names, so a directory written before the rename still works.
+
 USAGE
 -----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
@@ -54,6 +68,10 @@ import pyarrow.parquet as pq
 
 KEY = ["accession", "fragmento"]
 
+# The input's name, and the output's: deliberately different. See the docstring.
+IN_NAME = "windows_alelo.parquet"
+OUT_NAME = "windows_una_por_ventana.parquet"
+
 
 def git_commit() -> str:
     try:
@@ -74,15 +92,15 @@ def main() -> int:
     ap.add_argument("--batch", type=int, default=2_000_000)
     a = ap.parse_args()
 
-    files = sorted(a.src.rglob("windows_alelo.parquet"))
+    files = sorted(a.src.rglob(IN_NAME))
     if not files:
-        print(f"ABORTA: no hay windows_alelo.parquet bajo {a.src}")
+        print(f"ABORTA: no hay {IN_NAME} bajo {a.src}")
         return 2
 
     per_family, tot_in, tot_out, tot_pos = [], 0, 0, 0
     for path in files:
         rel = path.relative_to(a.src)
-        dst = a.out / rel
+        dst = a.out / rel.parent / OUT_NAME
         dst.parent.mkdir(parents=True, exist_ok=True)
         pf = pq.ParquetFile(path)
         writer = None

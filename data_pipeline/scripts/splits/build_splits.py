@@ -220,7 +220,11 @@ def main() -> int:
     # what makes the 80/10/10 and the prevalence come out right **on what is
     # trained** and not on the unexpanded windows, where a window presented by
     # 43 alleles weighs the same as one presented by a single allele.
+    # `windows_una_por_ventana.parquet` is the collapse of the former, one row
+    # per window: it is accepted here because a directory holds one or the
+    # other, never both, so the order between the two is immaterial.
     for name, absent in (("windows_alelo.parquet", ("ss_status",)),
+                         ("windows_una_por_ventana.parquet", ("ss_status",)),
                          ("fragments_ss.parquet", ()),
                          ("fragments.parquet", ("ss_status",)),
                          ("windows.parquet", ("ss_status",))):

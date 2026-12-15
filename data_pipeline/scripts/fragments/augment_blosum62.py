@@ -317,8 +317,11 @@ def main() -> int:
     # new sequence, and would split each window into as many group_id as
     # alleles, when the unit of independence is the window. The allele is joined
     # back afterwards, by (familia, accession, fragmento_original).
-    names = ("windows_alelo.parquet", "fragments_ss.parquet",
-             "fragments.parquet", "windows.parquet")
+    # `windows_una_por_ventana.parquet` is that same table collapsed to one row
+    # per window, so it needs no de-duplication below -- and asking for it would
+    # be harmless anyway, since there is nothing left to drop.
+    names = ("windows_alelo.parquet", "windows_una_por_ventana.parquet",
+             "fragments_ss.parquet", "fragments.parquet", "windows.parquet")
     files: list[Path] = []
     input_name = None
     for n in names:
