@@ -65,9 +65,9 @@ USAGE
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     CUDA_VISIBLE_DEVICES=0 $P -u \\
       data_pipeline/scripts/embeddings/primary_structure/compute_scaler_augmented_gpu.py \\
-        --table data/training_table_w25_alelo_20261213_aug \\
+        --table data/training_table_w25_coord_20261214_aug_ventana \\
         --embeddings data/embeddings_prott5_w25_alelo_20261202_consolidado \\
-        --out data/scalers_w25_alelo_20261213_aug/scaler
+        --out data/scalers_w25_coord_20261214_aug/scaler
 """
 from __future__ import annotations
 
@@ -196,7 +196,11 @@ def reduce_arm(st: dict, w: int) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--table", required=True, type=Path)
-    ap.add_argument("--embeddings", required=True, type=Path)
+    ap.add_argument("--embeddings", required=True, type=Path, nargs="+",
+                    help="the store, or the CHAIN of stores, in the SAME "
+                         "order as the table's manifest records it. The "
+                         "order is part of every address: another order "
+                         "reads other vectors and reports nothing.")
     ap.add_argument("--out", required=True, type=Path, help="prefix; writes _todas / _originales")
     ap.add_argument("--sub-block", type=int, default=5000, help="sequences per GPU sub-block")
     ap.add_argument("--prefetch", type=int, default=2)
@@ -223,12 +227,41 @@ def main() -> int:
     n_store = int(man["secuencias_en_el_almacen"])
     train_rows_man = int(man["filas_train_aumentado"])
 
-    files = sorted(a.embeddings.glob("chunk_*_residues.npy"))
-    if not files:
-        raise SystemExit(f"ABORTED: no chunks under {a.embeddings}")
-    idx = [int(f.name.split("_")[1]) for f in files]
-    if idx != list(range(len(files))):
-        raise SystemExit("ABORTED: the store's chunks are not consecutive from 0")
+    # The table addresses a CHAIN of stores: `pos` is a position in their
+    # concatenated inventory, so a chunk's rows start at
+    # desplazamiento_de_almacen[store] + chunk * tam_chunk[store], not at
+    # chunk * tam_chunk. Getting this wrong does not raise: it weights each
+    # chunk with another chunk's weights and still writes a plausible scaler,
+    # which is why the chain is checked against the manifest instead of trusted.
+    man_stores = [str(x) for x in man["embeddings"]]
+    given = [str(x).rstrip("/") for x in a.embeddings]
+    man_cmp = [x.rstrip("/") for x in man_stores]
+    if [Path(g).name for g in given] != [Path(m).name for m in man_cmp]:
+        raise SystemExit(
+            "ABORTED: --embeddings does not match the table's chain.\n"
+            f"  the manifest says : {man_cmp}\n"
+            f"  given             : {given}")
+    off_store = [int(x) for x in man["desplazamiento_de_almacen"]]
+    tam = man["tam_chunk"]
+    tam = [int(x) for x in tam] if isinstance(tam, list) else [int(tam)] * len(given)
+    n_por = [int(x) for x in man["secuencias_por_almacen"]]
+
+    files = []                      # (path, offset of its first row in the chain)
+    for si, d in enumerate(a.embeddings):
+        fs = sorted(Path(d).glob("chunk_*_residues.npy"))
+        if not fs:
+            raise SystemExit(f"ABORTED: no chunks under {d}")
+        idx = [int(f.name.split("_")[1]) for f in fs]
+        if idx != list(range(len(fs))):
+            raise SystemExit(f"ABORTED: the chunks of {d} are not consecutive from 0")
+        esperado = -(-n_por[si] // tam[si])
+        if len(fs) != esperado:
+            raise SystemExit(
+                f"ABORTED: {d} has {len(fs):,} chunks and the manifest's "
+                f"{n_por[si]:,} sequences of {tam[si]:,} need {esperado:,}")
+        files += [(f, off_store[si] + c * tam[si]) for c, f in zip(idx, fs)]
+    print(f"chain: {len(a.embeddings)} store(s), {len(files):,} chunks, "
+          f"{sum(n_por):,} sequences", flush=True)
 
     dev = torch.device("cuda")
     print(f"store: {len(files):,} chunks | table: {train_rows_man:,} TRAIN rows "
@@ -283,8 +316,8 @@ def main() -> int:
     q: queue.Queue = queue.Queue(maxsize=a.prefetch)
 
     def reader():
-        for f in take:
-            q.put((f, np.load(f)))
+        for f, off in take:
+            q.put(((f, off), np.load(f)))
         q.put(None)
 
     th = threading.Thread(target=reader, daemon=True)
@@ -296,8 +329,8 @@ def main() -> int:
         gS = {arm: np.zeros((W, DIM), np.float64) for arm in ARMS}
         cS = {arm: np.zeros((W, DIM), np.float64) for arm in ARMS}
         while (item := q.get()) is not None:
-            f, X = item
-            c = int(f.name.split("_")[1]); off = c * man["tam_chunk"]; n = X.shape[0]
+            (f, off), X = item
+            n = X.shape[0]
             Xg = torch.from_numpy(X).to(dev).float()
             for arm in ARMS:
                 wt = torch.from_numpy(w_np[arm][off:off+n].astype(np.float32)).to(dev)
@@ -324,8 +357,8 @@ def main() -> int:
         t = time.time(); item = q.get(); t_io += time.time() - t
         if item is None:
             break
-        f, X = item
-        c = int(f.name.split("_")[1]); off = c * int(man["tam_chunk"]); n = X.shape[0]
+        (f, off), X = item
+        n = X.shape[0]
         for b in range(0, n, a.sub_block):
             e = min(b + a.sub_block, n)
             sub = {arm: w_np[arm][off+b:off+e] for arm in ARMS}

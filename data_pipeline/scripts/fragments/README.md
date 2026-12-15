@@ -12,9 +12,11 @@
 ## The two variants, and why both exist
 
 They are two formulations of the same problem and **they are not comparable with
-each other, nor do they give the same prevalence**: 15.63 % sliding and 24.91 %
-centred. The sliding one multiplies the rows by ~22 and reintroduces the overlap
-the centred one avoided (neighbouring windows share 24 of 25 residues, so the
+each other, nor do they give the same prevalence**. Under the live label, by the
+annotated coordinate, the sliding variant comes out at **11.34 %**
+(`fragments_w25_coord_20261214`, 53,513,390 rows); under the label by sequence it
+was 15.63 %, and the centred one 24.91 %. The sliding one multiplies the rows by
+~22 and reintroduces the overlap the centred one avoided (neighbouring windows share 24 of 25 residues, so the
 rows are **not independent observations** and the example count is far larger
 than the information count — say so when reporting dataset sizes). The centred
 one keeps row independence but depends on there being proteome left over for
@@ -39,9 +41,10 @@ positive/decoy collision **the positive wins**.
 
 ## Secondary structure: predicted on the WHOLE protein, then cut
 
-Never on the isolated fragment: ProteinUnet needs context, and a 21-aa stretch
+Never on the isolated fragment: ProteinUnet needs context, and a 25-aa stretch
 taken out of its protein gives a different and worse prediction. And cutting is
-free — 32,443 predictions instead of 4.15 million.
+free — **32,922 predictions instead of 53.5 million windows**; the live store is
+`data/secondary_structure_20261215`.
 `attach_secondary_structure.py` **verifies row by row that the protein stretch is
 identical to the fragment**; if it is not, no structure is assigned and the row
 is marked. Assigning it without checking would misalign the structural data from

@@ -11,4 +11,4 @@ ProteinUnet prediction uses `proteinunet_env`; SecondaryBERT uses `nap_env`. See
 
 Scripts default to these directories relative to the project location. Keep SecondaryBERT weights, configuration and tokenizer together. The historical ProtT5 generator loads its checkpoint through Hugging Face. The v2 generator loads a local checkpoint specified by `--checkpoint` and checks the files against `--hashes`. These hashes establish checkpoint file identity. Historical vector–sequence correspondence requires separate evidence.
 
-See the [model inventory](../docs/archive/data_and_models.md) for architecture details and recorded validation results.
+See the [model inventory](../docs/archive/NAP_CNB_v2_retirado.md) (part D) for architecture details and recorded validation results.

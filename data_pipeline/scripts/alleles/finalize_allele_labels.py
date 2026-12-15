@@ -81,11 +81,14 @@ Because the aim is to put the allele in the input (§0.5.3), and a row with no
 molecule has no pseudosequence to put there. Keeping it forces either inventing
 a vector or training on the family label, which is exactly the family->allele
 collapse that §0.6 identified as the cause of the 93.53 % of positives that also
-appear as negatives. And there is a further, less obvious reason: in the window
-generator the label is **by sequence** (§0.20.2), so a peptide listed as an
-epitope of the family marks as positive every window containing it, in every
-protein. A positive with no allele is not a row that can be ignored at training
-time: it contaminates the windows' label.
+appear as negatives. And there is a further, less obvious reason, which held with even more force
+when this script was written: under the label **by sequence** in force between
+26 Nov and 14 Dec, a peptide listed as an epitope of the family marked as
+positive every window containing it, in every protein, so a positive with no
+allele was not a row that could be ignored at training time -- it contaminated
+the windows' label. Since Laura's decision of 14 Dec the label is **by the
+annotated coordinate**, which confines the damage to the annotated position; the
+row still cannot be given a pseudosequence, so it still goes.
 
 The deleted rows **are not lost**: they remain in the raw download and in the
 rescued export, and this script's report says how many and why, so the decision

@@ -41,8 +41,11 @@ TWO THINGS WORTH KNOWING BEFORE REPORTING SIZES
    duplicated positives, here taken on purpose because promiscuity is
    information, not noise.
 
-And the prevalence rises, because the positives expand and the decoys do not:
-from 15.63 % to 24.11 %. That is declared, not corrected.
+And the prevalence rises, because the positives expand and the decoys do not.
+On the live chain, labelled by the annotated coordinate, **from 11.34 % to
+18.20 %** (53,513,390 windows -> 58,002,669 rows, factor 1.084); on the chain
+labelled by sequence it was 15.63 % to 24.11 %. That is declared, not corrected,
+and it is why `collapse_to_one_row_per_window.py` exists.
 
 THE ALLELE SAMPLING FOR THE DECOYS
 ----------------------------------
@@ -77,7 +80,7 @@ USAGE
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/alleles/attach_allele_pseudosequence.py \\
         --fragments data/fragments_w25_deslizante_20261201_final2 \\
-        --pseudo reference/alleles/pseudosec_20261201_ii/allele_pseudosequences.parquet \\
+        --pseudo reference/alleles/pseudosequences_20261214/allele_pseudosequences.parquet \\
         --splits data/splits_w25_deslizante_20261201_final2/splits.parquet \\
         --out data/fragments_w25_deslizante_20261201_alelo \\
         --out-splits data/splits_w25_deslizante_20261201_alelo

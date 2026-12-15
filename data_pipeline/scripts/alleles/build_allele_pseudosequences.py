@@ -6,8 +6,7 @@ build_allele_pseudosequences.py — The 34-aa pseudosequence per allele.
 Note on naming: the `estado` column's values (`tabla_clase_I`,
 `mutante_desde_salvaje`, `derivada_propia`, ...), the other column names, the
 reference CSV's column names and the manifest keys stay in Spanish, because they
-name data written to disk and read by `attach_allele_pseudosequence.py` and
-`rows_lost_per_allele.py`.
+name data written to disk and read by `attach_allele_pseudosequence.py`.
 
 WHAT FOR
 --------
@@ -171,7 +170,7 @@ USAGE
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/alleles/build_allele_pseudosequences.py \\
         --clean data/data_raw_full_20261201_clean_final \\
-        --out reference/alleles/pseudosec_20261201_ii
+        --out reference/alleles/pseudosequences_20261214
 """
 
 from __future__ import annotations

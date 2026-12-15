@@ -17,10 +17,13 @@ to:
   * generate decoys from the same proteome, which is the only source of
     negatives available, because elution produces no experimental negatives.
 
-The historical sequences (`data/used_data/data_intermediate.tar.zst`, files
-`{human,mouse}_parent_protein_fasta.csv`) cover 95.5 % of the new dataset's
-accessions. This script downloads the rest and consolidates everything into a
-single store with provenance.
+It reuses a previous store and downloads only the gap: the 14 Dec run reached
+32,939 proteins with 100 % coverage this way. The historical sequences it
+started from (`{human,mouse}_parent_protein_fasta.csv`, inside what was
+`data/used_data/data_intermediate.tar.zst`) covered 95.5 % of the accessions;
+that archive was **deleted on 15 Dec 2026**, so `--previo` now takes the live
+store, `data/parent_proteins_20261214/parent_proteins.parquet`, and anything
+outside it is downloaded from UniProt.
 
 WHAT IT DOES
 ------------

@@ -16,11 +16,22 @@ Only this README is versioned. Metrics, checkpoints, logs and evaluation caches 
 > post-processing at inference. Their input data had already been deleted on
 > 27 Nov, so none of it was reproducible anyway.
 >
-> What stayed here: `RESULTADOS.md` (the D1 summary),
-> `_informes_archivados_20261124.tar.zst`, and `w25_alelo_primary/`, the three
-> interrupted epochs of the pseudosequence arm, which is a live result rather
-> than a superseded one — its weights are independent of the addressing the
-> merge changed.
+> What stayed here: `RESULTADOS.md` (the D1 summary) and
+> `_informes_archivados_20261124.tar.zst`.
+>
+> **`w25_alelo_primary/` went on 15 Dec 2026** (101 MB), by Laura's decision,
+> together with the only scaler that made it usable,
+> `data/scalers_w25_alelo_20261202/`. Its three epochs are the pseudosequence
+> arm of the 2 Dec chain, and **their metrics are already written up** in
+> [`../reports/RESULTADOS_ARCHIVO_20261209.md`](../reports/RESULTADOS_ARCHIVO_20261209.md)
+> §3, finding included: the pseudosequence lifts ROC-AUC from 0.6930 to 0.7693
+> globally but only +0.0011 measured *within* each allele — it stratifies, it
+> does not discriminate. What went is the weights
+> (`best_mlp.pt` `6de081f3…`, `best_mlp_pseudo.pt` `7b172d9f…`) and the
+> `history.jsonl` (`38974bd6…`). They could not have been scored anyway: that
+> chain's windows, splits and embedding store were deleted on 15 Dec, and the
+> scaler's own audit had already ruled it `reutilizable: false` against the
+> consolidated store.
 >
 > **The five `resumen_*.csv` were deleted on 13 Dec 2026**: they summarised the
 > 20 run directories that no longer exist, and the metrics are in

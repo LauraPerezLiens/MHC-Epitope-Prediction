@@ -17,12 +17,16 @@ P=/home/nap/miniconda3/envs/nap_env/bin/python
 | Stage | Directory | What it does |
 |---|---|---|
 | 1 | [`download/`](download/README.md) | Pull assays from IEDB and the parent proteins from UniProt. |
-| 2 | [`clean/`](clean/README.md) | Project the raw export onto a working set, validate it, drop serotypes. |
+| 2 | [`clean/`](clean/README.md) | Project the raw export onto a working set and validate it. **Dropping what has no assignable allele moved to stage 3**, rule R7, which does it one step earlier; `drop_serotype_rows.py` was deleted on 15 Dec. |
 | 3 | [`alleles/`](alleles/README.md) | Resolve the allele label and attach its NetMHCpan pseudosequence. |
 | 4 | [`fragments/`](fragments/README.md) | Build the training examples: windows, secondary structure, contradictions, BLOSUM62 augmentation. |
 | 5 | [`splits/`](splits/README.md) | TRAIN / VALIDATION / TEST by connected component of the protein–fragment graph. |
 | 6 | [`embeddings/`](embeddings/README.md) | ProtT5 and SecondaryBERT per residue, the scalers and the loaders. |
 | — | [`secondary_structure_models/`](secondary_structure_models/README.md) | The Q3 models themselves: ProteinUnet prediction and SecondaryBERT pretraining. Not a stage: it supplies stage 4. |
+
+[`pq.py`](pq.py) sits beside the stages and belongs to none: it looks inside a
+Parquet file or directory without loading it, which Data Wrangler cannot do on a
+table of hundreds of millions of rows.
 
 Training lives outside this tree, in
 [`../../neural_network/fragments/`](../../neural_network/fragments/README.md).

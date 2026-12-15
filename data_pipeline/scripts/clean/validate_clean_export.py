@@ -52,8 +52,8 @@ USAGE
 -----
     P=/home/nap/miniconda3/envs/nap_env/bin/python
     $P -u data_pipeline/scripts/clean/validate_clean_export.py \\
-        --clean data/data_raw_full_20261126_clean \\
-        --proteins data/parent_proteins_20261127/parent_proteins.parquet
+        --clean data/data_raw_full_20261201_clean_final \\
+        --proteins data/parent_proteins_20261214/parent_proteins.parquet
 """
 from __future__ import annotations
 
@@ -74,7 +74,8 @@ def accession_from_iri(iri: object) -> str:
     return iri.rsplit("/", 1)[-1]
 
 
-def validate_file(pq: Path, species: str, seqs: dict[str, str]) -> dict:
+def validate_file(pq: Path, species: str, seqs: dict[str, str],
+                  require_csv: bool = False) -> dict:
     kind = "tcell" if "tcell" in pq.name else "mhc"
     csv = pq.with_suffix(".csv")
     r: dict = {"fichero": str(pq), "kind": kind, "fallos": {}}
@@ -83,9 +84,19 @@ def validate_file(pq: Path, species: str, seqs: dict[str, str]) -> dict:
     r["filas"] = len(d)
     r["columnas"] = list(d.columns)
 
-    # 1. Parquet and CSV agree.
+    # 1. Parquet and CSV agree -- WHEN THERE IS A CSV. Since Laura's decision of
+    #    27 Nov 2026 the scripts write parquet only and the CSV is asked for when
+    #    somebody needs to read the columns by eye, so its absence is the normal
+    #    case and not a failure. Counting it as one made this script give a NOT
+    #    FIT verdict over 22 "structural failures" that were all `csv_ausente`,
+    #    with every substantive check passing -- the same kind of false alarm
+    #    that CLAUDE.md 0.20.10 records against an earlier version of it. With
+    #    --require-csv the old behaviour comes back, for a tree where the CSV is
+    #    meant to be there.
     if not csv.exists():
-        r["fallos"]["csv_ausente"] = 1
+        r["csv_ausente"] = True
+        if require_csv:
+            r["fallos"]["csv_ausente"] = 1
     else:
         c = pd.read_csv(csv, dtype=str, low_memory=False)
         if len(c) != len(d):
@@ -215,6 +226,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean", required=True, type=Path)
     ap.add_argument("--proteins", required=True, type=Path)
+    ap.add_argument("--require-csv", action="store_true",
+                    help="demand a CSV beside each parquet; without it, a "
+                         "missing CSV is recorded and not counted as a failure")
     ap.add_argument("--out", type=Path, default=None,
                     help="JSON with the full report")
     args = ap.parse_args()
@@ -235,7 +249,7 @@ def main() -> int:
           f"{'no loc':>8}  result")
     for pq in files:
         species = pq.relative_to(args.clean).parts[0]
-        r = validate_file(pq, species, seqs)
+        r = validate_file(pq, species, seqs, require_csv=args.require_csv)
         reports.append(r)
         n = sum(r["fallos"].values())
         total_failures += n

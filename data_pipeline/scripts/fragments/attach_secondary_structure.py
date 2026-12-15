@@ -13,9 +13,9 @@ THE DESIGN POINT THAT MATTERS
 The secondary structure is predicted over **the complete protein** and then
 **cut** by the fragment's coordinates. It is NOT predicted over the isolated
 fragment, and the difference is not minor: ProteinUnet needs context, and a
-21-aa fragment taken out of its protein gives a different —and worse—
+25-aa fragment taken out of its protein gives a different —and worse—
 prediction than the same stretch predicted inside the protein. Cutting is also
-free: 32,443 predictions instead of 4.15 million.
+free: **32,922 predictions instead of 53.5 million windows**.
 
 That is what the historical pipeline already did and it is worth keeping:
 `predict_secondary_structure.py` runs over the whole protein, with windows of

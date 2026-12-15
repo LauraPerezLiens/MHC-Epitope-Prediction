@@ -1,4 +1,23 @@
-# Análisis comparado de los dos datasets IEDB
+# Las columnas de IEDB, una por una
+
+> 📖 **Esto es referencia, no archivo.** Movido de `docs/archive/` a `docs/` el 15
+> de diciembre de 2026, porque **varias decisiones vivas descansan en este
+> recuento** y conviene poder consultarlo sin ir al archivo:
+>
+> - `host__mhc_types_present` es de donde salió el **rescate del alelo por tipaje
+>   del donante** (29.156 filas del export vivo).
+> - `mhc_restriction__evidence_code` es donde se vio la **circularidad de `tcell`**:
+>   el alelo atribuido por un predictor.
+> - `epitope__modifications` sostiene la decisión sobre los **péptidos
+>   modificados**, el 8,2 % de las filas.
+> - `assay__method` y `assay__response_measured` son lo que separaba
+>   inmunogenicidad de unión dentro de `tcell`, y por eso se discutió quitarlas.
+>
+> **Lo que sí está caducado son los recuentos de filas**: se midieron sobre
+> `data_raw_full_20261124` y sobre el histórico `data_raw.tar.zst`, **y los dos
+> se borraron**. La descarga viva es `data/data_raw_full_20261126` y el export
+> limpio, `data/data_raw_full_20261201_clean_final`. La **semántica de cada
+> columna**, que es para lo que se consulta este documento, no ha cambiado.
 
 **Fecha:** 24 de noviembre de 2026. Recorre las **113 columnas** de ambos árboles y desglosa las informativas.
 

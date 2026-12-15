@@ -8,9 +8,31 @@ pseudosecuencia al estilo NetMHCpan.
 | | |
 |---|---|
 | `allele_inventory_20261130.csv/.json` | Censo de los 453 alelos del export limpio con su vigencia en IPD-IMGT/HLA 3.66.0 y una `decision` por alelo. **Generado ad hoc el 30 nov 2026, sin script versionado.** Dos de sus columnas tienen defectos conocidos, abajo. |
-| `pseudosec_20261201_ii/` | Salida de `data_pipeline/scripts/alleles/build_allele_pseudosequences.py` sobre el censo definitivo. **Es la tabla que hay que usar.** |
+| **`pseudosequences_20261214/`** | Salida de `build_allele_pseudosequences.py` del 14 dic. **Es la tabla viva, y la que el entrenamiento referencia por su SHA-256 `fae896a9…`**: 458 alelos, 369 resueltos. |
 | `own_derivations.csv` | Las 4 pseudosecuencias que ninguna tabla oficial trae, derivadas por nosotros, **cada una con su método, su fuente y su verificación**. El script las consulta DESPUÉS de las tablas oficiales, nunca en lugar de ellas. |
-| `pseudosec_20261201/`, `pseudosec_20261201_final/` | Pasadas anteriores del 1 dic, cuando clase II estaba sin resolver (68,76 % y 72,73 % de cobertura). Se conservan por trazabilidad; **no usarlas.** |
+| `allele_rescue_20261201/` | La tabla del rescate por tipaje del donante: la procedencia de los **29.156** alelos que IEDB dejaba sin nombrar y que `finalize_allele_labels.py` hereda por su regla R2. |
+| `study_resolution.csv` | La resolución curada por estudio, de donde salen **83.332** asignaciones. |
+
+### Las cuatro versiones anteriores se borraron el 15 dic 2026
+
+Decisión de Laura: conservar solo lo vivo. Eran 166 KB y **cuatro intentos de la
+misma tabla**, todos del 1 y el 2 de diciembre. Lo único que condicionaba algo,
+anotado aquí para que no haga falta el fichero:
+
+| Versión | Cobertura | Qué le faltaba |
+|---|---:|---|
+| `archive/pseudosec_20261201/` | 196 de 453 alelos, 1.480.480 filas | **Clase II sin resolver** (210 alelos, 647.726 filas `pendiente_clase_II`) y los 46 serotipos todavía dentro |
+| `archive/pseudosec_20261201_final/` | 196 de 355 | Clase II seguía pendiente (158 alelos); ya sobre el censo definitivo de 2.043.700 filas |
+| `archive/pseudosec_20261201_ii/` | la primera **con clase II** | La tabla oficial de DTU entró esa tarde; fue «la tabla que hay que usar» hasta el 14 dic |
+| `pseudosequences_20261202/` | 355 alelos | **Nada**: es un subconjunto exacto de la viva |
+
+Lo comprobado antes de borrar la del 2 dic, que era la única con riesgo: sus
+**355 alelos están todos** en la del 14 dic, **con la pseudosecuencia idéntica en
+los 355**, y la viva añade **103 alelos más**. Las dos declaran las mismas
+fuentes con los mismos SHA-256 (`4aa3a189…` clase I, `2d19ed7c…` clase II,
+`5e3ca4f5…` derivadas propias); lo único que cambió entre ellas fueron **nombres
+de ruta** (`oficial_dtu` → `official_dtu`, `derivadas_propias.csv` →
+`own_derivations.csv`) y el script, que pasó de `data_download/` a `alleles/`.
 
 ### Defectos conocidos del inventario del 30 nov
 

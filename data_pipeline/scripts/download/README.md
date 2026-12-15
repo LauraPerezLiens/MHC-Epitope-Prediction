@@ -60,21 +60,25 @@ previous store with fresh UniProt downloads. The 27 Nov run reached **33,037
 proteins, 20,526,415 residues, 100.00 % coverage** with only 647 new downloads,
 because the 25 Nov store was passed in as `previo`.
 
-Current store: `data/parent_proteins_20261127`.
+Current store: `data/parent_proteins_20261214` (32,939 proteins, 100 % coverage).
+The 27 Nov store was deleted on 15 Dec: the two agreed exactly where they
+overlapped (32,851 accessions, zero differing sequences).
 
 ## Where the data is
 
 | What | Where | Note |
 |---|---|---|
-| Raw download, `full` profile | `data/used_data/data_raw_full_20261124.tar.zst` | 98 MB archived, 4.8 GB extracted. **Archived on purpose: not for routine use.** |
-| Current download | `data/data_raw_full_20261126` | profile `full`, 11 families x 2 endpoints |
+| Current download | `data/data_raw_full_20261126` | profile `full`, 11 families x 2 endpoints, 426 M |
 
-```bash
-# restore the raw download when the projection has to be re-run
-tar -I zstd -xf data/used_data/data_raw_full_20261124.tar.zst -C data
-```
+**It is the only copy of the raw data.** The two archived dumps that used to sit
+beside it -- `data_raw.tar.zst` of the `legacy` profile and
+`data_raw_full_20261124.tar.zst` -- were deleted with the rest of
+`data/used_data/` on 15 Dec 2026; their SHA-256 are in
+[`../../../reports/audits/used_data_borrado_20261215.md`](../../../reports/audits/used_data_borrado_20261215.md).
+So a change of filtering criterion is redone from `data_raw_full_20261126` with
+[`../clean/slim_raw_export.py`](../clean/slim_raw_export.py), and **a new
+download is a new download**: IEDB publishes no release, so it will not be the
+26 Nov universe but whatever the database holds on the day.
 
 None of `data/` is tracked in git apart from READMEs, so these artefacts live
-only on this server. The archive carries a `.sha256` next to it, and every CSV
-inside it was verified against the SHA-256 the clean manifest recorded for it
-before the uncompressed copy was removed.
+only on this server.

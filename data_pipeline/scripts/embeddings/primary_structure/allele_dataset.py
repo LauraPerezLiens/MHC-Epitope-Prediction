@@ -84,7 +84,7 @@ USAGE
         --fragments data/fragments_w25_deslizante_20261202_alelo \
         --embeddings data/embeddings_prott5_w25_deslizante_20261202 \
         --splits data/splits_w25_alelo_20261202_justo/splits.parquet \
-        --pseudo reference/alleles/pseudosequences_20261202/allele_pseudosequences.parquet \
+        --pseudo reference/alleles/pseudosequences_20261214/allele_pseudosequences.parquet \
         --out data/training_table_w25_alelo_20261202_justo
 
     # and in training:
@@ -410,24 +410,39 @@ def _load_pseudosequences(pseudo: Path):
     Shared by both build modes so the two cannot drift apart: a table built
     with a different alphabet or length would make one arm's one-hot mean
     something else than the other's.
+
+    EVERY allele of the reference table is kept, with or without a groove.
+    Laura's decision 7 of 14 Dec 2026 is that the allele enters as a ONE-HOT,
+    so an allele does not need a pseudosequence to be usable and the vocabulary
+    is every label that appears; keeping them recovers the low-resolution
+    serotypes (`HLA-A2`, `HLA-DR`, `H2-d class I`...), 134,798 rows of
+    53,509,748 in the window table. Dropping them here used to abort the build
+    on the first one.
+
+    An allele without a groove gets 34 `X`, the unknown residue that is already
+    in the alphabet, so the one-hot keeps its width; `has_pseudo` says which
+    they are, and the arms that read the groove must use it instead of training
+    on a row of X as though it were a measured surface.
     """
     import pandas as pd
 
     ps = pd.read_parquet(pseudo, columns=["alelo", "pseudosecuencia"])
-    ps = ps[ps.pseudosecuencia.notna() & (ps.pseudosecuencia != "")]
     ps = ps.drop_duplicates("alelo").sort_values("alelo").reset_index(drop=True)
-    lengths = set(ps.pseudosecuencia.str.len())
+    has_pseudo = (ps.pseudosecuencia.notna()
+                  & (ps.pseudosecuencia != "")).to_numpy()
+    present = ps.pseudosecuencia[has_pseudo]
+    lengths = set(present.str.len())
     if lengths != {PSEUDO_LEN}:
         raise SystemExit(f"ABORTED: pseudosequences of length {lengths}, "
                          f"expected {PSEUDO_LEN}")
-    letters = set("".join(ps.pseudosecuencia))
+    letters = set("".join(present))
     if not letters <= set(AA):
         raise SystemExit(f"ABORTED: letters outside the alphabet: "
                          f"{sorted(letters - set(AA))}")
     alleles = ps.alelo.to_numpy()
-    index = np.array([[AA_IDX[c] for c in s] for s in ps.pseudosecuencia],
-                     dtype=np.uint8)
-    return ps, alleles, {a: i for i, a in enumerate(alleles)}, index
+    filled = ps.pseudosecuencia.where(has_pseudo, "X" * PSEUDO_LEN)
+    index = np.array([[AA_IDX[c] for c in s] for s in filled], dtype=np.uint8)
+    return ps, alleles, {a: i for i, a in enumerate(alleles)}, index, has_pseudo
 
 
 def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
@@ -442,7 +457,8 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
         print(f"inventory: {stores.total:,} sequences in {len(stores.dirs)} "
               f"store(s), w={w}, {stores.n_chunks:,} chunks", flush=True)
 
-    ps, alleles, allele_to_idx, pseudo_idx = _load_pseudosequences(pseudo)
+    (ps, alleles, allele_to_idx,
+     pseudo_idx, has_pseudo) = _load_pseudosequences(pseudo)
     if verbose:
         print(f"pseudosequences: {len(alleles)} alleles, "
               f"{ps.pseudosecuencia.nunique()} distinct grooves", flush=True)
@@ -515,8 +531,10 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
     for k, v in arrays.items():
         np.save(out / f"{k}.npy", v)
     np.save(out / "pseudo_idx.npy", pseudo_idx)
+    np.save(out / "tiene_pseudosecuencia.npy", has_pseudo)
     (out / "alelos.json").write_text(json.dumps(
-        {"alelos": alleles.tolist(), "alfabeto": AA, "largo": PSEUDO_LEN},
+        {"alelos": alleles.tolist(), "alfabeto": AA, "largo": PSEUDO_LEN,
+         "tiene_pseudosecuencia": has_pseudo.tolist()},
         ensure_ascii=False, indent=1), encoding="utf-8")
 
     summary = {}
@@ -544,6 +562,7 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
         "desplazamiento_de_chunk": stores.chunk_offsets.tolist(),
         "secuencias_en_el_almacen": stores.total,
         "alelos": int(len(alleles)),
+        "alelos_con_pseudosecuencia": int(has_pseudo.sum()),
         "surcos_distintos": int(ps.pseudosecuencia.nunique()),
         "dim_pseudo_onehot": PSEUDO_LEN * len(AA),
         "familias": families,
@@ -552,7 +571,10 @@ def build_table(fragments: Path, embeddings: Path, splits: Path, pseudo: Path,
         "por_split": summary,
         "filas_centrado": (int(arrays["centrado"].sum())
                            if has_centrado else None),
-        "filas_con_pseudosecuencia": total,
+        # Not `total` any more: the vocabulary now keeps the alleles without a
+        # groove, so this says how many rows a groove arm could actually use.
+        "filas_con_pseudosecuencia": int(
+            has_pseudo[np.asarray(arrays["alelo"])].sum()),
         "filas_indistinguibles": _indistinguishable_rows(
             np.asarray(arrays["pos"]), np.asarray(arrays["alelo"]),
             np.asarray(arrays["label"])),
@@ -641,7 +663,8 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
         print(f"augmentation: method {aug_man['metodo']}, "
               f"{aug_man['totales']['filas_de_salida']:,} rows", flush=True)
 
-    ps, alleles, allele_to_idx, pseudo_idx = _load_pseudosequences(pseudo)
+    (ps, alleles, allele_to_idx,
+     pseudo_idx, has_pseudo) = _load_pseudosequences(pseudo)
     split_by_pos = _partition_map(stores, splits, w, True)
 
     # --- the window -> alleles map, from windows_alelo.parquet -------------
@@ -819,8 +842,10 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
         target[k].flush()
 
     np.save(out / "pseudo_idx.npy", pseudo_idx)
+    np.save(out / "tiene_pseudosecuencia.npy", has_pseudo)
     (out / "alelos.json").write_text(json.dumps(
-        {"alelos": alleles.tolist(), "alfabeto": AA, "largo": PSEUDO_LEN},
+        {"alelos": alleles.tolist(), "alfabeto": AA, "largo": PSEUDO_LEN,
+         "tiene_pseudosecuencia": has_pseudo.tolist()},
         ensure_ascii=False, indent=1), encoding="utf-8")
 
     summary = {}
@@ -855,6 +880,7 @@ def build_augmented_table(augmented: Path, fragments: Path, embeddings: Path,
         "desplazamiento_de_chunk": stores.chunk_offsets.tolist(),
         "secuencias_en_el_almacen": stores.total,
         "alelos": int(len(alleles)),
+        "alelos_con_pseudosecuencia": int(has_pseudo.sum()),
         "surcos_distintos": int(ps.pseudosecuencia.nunique()),
         "dim_pseudo_onehot": PSEUDO_LEN * len(AA),
         "familias": families,
@@ -1341,14 +1367,21 @@ class AlleleDataset:
             self.man["pseudosecuencias"],
             columns=["alelo", "pseudosecuencia"]).drop_duplicates("alelo")
         groove = dict(zip(ps.alelo, ps.pseudosecuencia))
+        # An allele with no groove in the reference table is stored as 34 `X`
+        # (see _load_pseudosequences), so that is what must be expected of it
+        # here; comparing against the table's null would fail every
+        # low-resolution serotype and say nothing about the data.
         for i in idx[:2000]:
             name = self.alleles[self.allele[i]]
             string = "".join(AA[k] for k in self.pseudo_idx[self.allele[i]])
-            if groove[name] != string:
+            ref = groove.get(name)
+            ref = "X" * PSEUDO_LEN if ref is None or ref != ref or ref == "" \
+                else ref
+            if ref != string:
                 failures += 1
                 if failures <= 6:
                     print(f"FAILED pseudosequence of {name}: {string!r} != "
-                          f"{groove[name]!r}")
+                          f"{ref!r}")
         print(f"selftest: {len(idx):,} rows, {failures} failures")
         return failures == 0
 

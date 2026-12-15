@@ -7,11 +7,31 @@ join them to the fragments. The authority on each script is its own docstring.
 |---|---|
 | [`primary_structure/embed_fragments_prott5.py`](primary_structure/embed_fragments_prott5.py) | ProtT5 per residue, `(N, w, 1024)` fp16. |
 | [`primary_structure/consolidate_embeddings.py`](primary_structure/consolidate_embeddings.py) | Inventory the sequences a table will ask for, and merge several stores into one. |
-| [`primary_structure/compute_scaler.py`](primary_structure/compute_scaler.py) | Standardisation fitted **on TRAIN only**, per channel. |
-| [`primary_structure/compute_scaler_augmented.py`](primary_structure/compute_scaler_augmented.py) | The same, for the augmented arm. |
-| [`primary_structure/fragment_dataset.py`](primary_structure/fragment_dataset.py) | Loader for the fragment arms. |
-| [`primary_structure/allele_dataset.py`](primary_structure/allele_dataset.py) | Loader with the allele's pseudosequence in the input. |
-| [`secondary_structure/embed_structure_secondarybert.py`](secondary_structure/embed_structure_secondarybert.py) | SecondaryBERT per residue, `(N, w, 768)` fp16. |
+| [`primary_structure/compute_scaler_augmented_gpu.py`](primary_structure/compute_scaler_augmented_gpu.py) | Standardisation fitted **on TRAIN only**, per channel, on the GPU over the columnar table. **The only scaler left.** |
+| [`primary_structure/allele_dataset.py`](primary_structure/allele_dataset.py) | Builds the training table and loads it, with the allele's pseudosequence in the input. |
+| [`primary_structure/missing_from_store.py`](primary_structure/missing_from_store.py) | Which sequences a table asks for that the store does not hold. |
+| [`primary_structure/extract_store_subset.py`](primary_structure/extract_store_subset.py) | Pull a compact store out of a big one. |
+| [`primary_structure/check_scaler_transfer.py`](primary_structure/check_scaler_transfer.py) | Decide whether a scaler can be reused on another table. |
+| [`secondary_structure/embed_structure_secondarybert.py`](secondary_structure/embed_structure_secondarybert.py) | SecondaryBERT per residue, `(N, w, 768)` fp16. **Closed line** (§0.19.3); kept until the negative result is written up. |
+
+### Two scalers were deleted on 15 Dec 2026
+
+`compute_scaler.py` **could not even start**: it imported `fragment_dataset`, a
+module deleted long ago, and failed with `ModuleNotFoundError` -- only a stale
+`.pyc` in `__pycache__` hid it. What had kept it was
+`compute_scaler_augmented.py`'s own reasoning, "so as not to risk the path the
+w21 and w25 scalers were fitted with, certified by their SHA-256" -- and **both
+of those scalers are gone**, `scalers_w21` on 27 Nov and `scalers_w25` after it.
+
+`compute_scaler_augmented.py` (CPU) read `--augmented`, the augmentation's
+parquet, while the live table is columnar `.npy`. It was **not** the GPU
+version's reference implementation either: `--selftest` there compares the GPU
+accumulation against float64 NumPy **inside the same script** (relative
+8.9e-08). Over 1,110,815,836 rows the CPU path is not runnable in practice.
+
+`fragment_dataset.py` has not existed for some time; this index still listed it.
+The loader is `allele_dataset.py`, and its docstring explains what it does
+differently.
 
 ## Why nothing is mean-pooled
 

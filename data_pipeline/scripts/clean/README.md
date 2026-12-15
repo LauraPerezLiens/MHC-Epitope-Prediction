@@ -4,7 +4,6 @@
 |---|---|
 | [`slim_raw_export.py`](slim_raw_export.py) | Cut the 113/162 raw columns down to a working set, apply the core row filters, census the values. |
 | [`validate_clean_export.py`](validate_clean_export.py) | Certify the clean export before fragments are built from it. |
-| [`drop_serotype_rows.py`](drop_serotype_rows.py) | Remove the 46 class I serotypes, which name a serological group and not an allele. |
 
 ## `slim_raw_export.py`
 
@@ -76,22 +75,48 @@ $P -u data_pipeline/scripts/clean/slim_raw_export.py \
 
 ## `validate_clean_export.py`
 
-The review Laura required before generating fragments. Verdict on
-`data_raw_full_20261126_clean`: **PASS** — zero structural failures and 0.36 %
-of peptides not locatable.
+The review Laura required before generating fragments. Re-run on **15 Dec 2026**
+against the live export, `data_raw_full_20261201_clean_final`, because the
+export the 27 Nov audit certified no longer exists:
 
-The number to retain: **IEDB's coordinates are wrong in 6.8 % of the rows**
-(147,122). The peptide is in the protein, just not where IEDB says — another
+| | 27 Nov, `..._20261126_clean` | **15 Dec, `..._20261201_clean_final`** |
+|---|---:|---:|
+| Rows | 2,178,019 | **2,061,590** |
+| Exact coordinates | 84.2 % | 1,742,624 (84.5 %) |
+| Locatable at another position | 147,122 | 136,609 |
+| **Usable** | 1,974,884 | **1,879,233 (91.2 %)** |
+| Non-canonical peptide | 178,627 | 166,683 |
+| Without accession | 10,561 | 9,799 |
+| **Not locatable (a real failure)** | 0.36 % | **6,890, 0.33 %** |
+| Verdict | PASS | **FIT to generate fragments**, 0 structural failures |
+
+The number to retain: **IEDB's coordinates are wrong in about 6.6 % of the
+rows**. The peptide is in the protein, just not where IEDB says — another
 isoform, or another version of the UniProt entry. That is not a defect of the
 filtering and the pipeline is already designed not to trust them: stage 4
 verifies them against the sequence and, if they fail, locates the peptide as an
 exact substring. So those rows are usable.
 
-Report: [`../../../reports/audits/clean_export_validation_20261127.json`](../../../reports/audits/clean_export_validation_20261127.json).
+**The CSV is no longer required, and that was a false alarm worth recording.**
+Check 1 demanded a CSV beside every parquet, which was right in November and
+wrong from 27 Nov on, when parquet became the only default output. Run as it
+stood, the script reported **22 structural failures and a NOT FIT verdict with
+every substantive check passing**: all 22 were `csv_ausente`. A missing CSV is
+now recorded, not counted; `--require-csv` brings the old behaviour back for a
+tree where the CSV is meant to be there. Same lesson as CLAUDE.md 0.20.10 — a
+check that does not understand the design of the artefact it validates produces
+false alarms, and a false alarm costs as much as a failure not caught.
 
-## `drop_serotype_rows.py`
+Reports: [`../../../reports/audits/clean_final_validation_20261215.json`](../../../reports/audits/clean_final_validation_20261215.json)
+(live) and [`../../../reports/audits/clean_export_validation_20261127.json`](../../../reports/audits/clean_export_validation_20261127.json)
+(27 Nov, kept as the record of an export that is gone).
 
-A serotype such as `HLA-A2` or `HLA-B7` names a serological group, not an
-allele, so it has no pseudosequence of its own and cannot feed an
-allele-conditioned model. Low-resolution class II labels (`HLA-DR` bare) are a
-different problem and are handled in stage 3.
+## `drop_serotype_rows.py` was deleted on 15 Dec 2026
+
+It took the rows with no assignable allele **out of the fragments**. Rule R7 of
+stage 3's `finalize_allele_labels.py` already deletes them **in the export**, one
+step earlier and far cheaper, so the script did the same work twice and no live
+data folder came from it. A serotype such as `HLA-A2` or `HLA-B7` names a
+serological group, not an allele, so it has no pseudosequence of its own and
+cannot feed an allele-conditioned model; that reasoning, and the 46 serotypes it
+covers, are in [`../../../reference/alleles/README.md`](../../../reference/alleles/README.md).

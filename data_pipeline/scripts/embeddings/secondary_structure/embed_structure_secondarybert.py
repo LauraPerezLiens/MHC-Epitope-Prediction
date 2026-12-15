@@ -5,7 +5,7 @@ embed_structure_secondarybert.py — SecondaryBERT PER RESIDUE over the fragment
 
 Note on naming: the index column names (`secondary_structure`, `chunk`, `fila`)
 and the manifest keys stay in Spanish, because they name data written to disk
-and read back by `fragment_dataset.py`.
+and read back by the loader.
 
 WHAT FOR
 --------

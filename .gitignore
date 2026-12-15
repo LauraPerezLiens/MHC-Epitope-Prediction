@@ -1,9 +1,6 @@
 # Datasets: keep only their documentation
 /data/*
 !/data/README.md
-!/data/used_data/
-/data/used_data/*
-!/data/used_data/README.md
 
 # Local model artifacts and training outputs: keep documentation
 /model/*
@@ -11,10 +8,12 @@
 /results/*
 !/results/README.md
 !/results/RESULTADOS.md
-!/results/ANALISIS_DATASETS.md
 
-# Local operational logs
-/logs/
+# Local operational logs: keep only their documentation. logs/README.md is where
+# a finished run's numbers go when they are written nowhere else, so it is the
+# one thing in here that must survive the deletion of the logs themselves.
+/logs/*
+!/logs/README.md
 
 # Large arrays, model checkpoints and archives
 *.npy
@@ -78,3 +77,8 @@ miniconda3/
 
 # Documento maestro de contexto: vive solo en este servidor
 CLAUDE.md
+# Y su copia historica, que es CLAUDE.md del 9 dic mas el anexo con las 79
+# secciones podadas el 27 nov. Vive en docs/archive/ porque no es un dato y no
+# pertenece a /data, pero sigue sin publicarse: docs/ si esta versionado, de
+# modo que sin esta linea el primer commit la subiria a GitHub.
+/docs/archive/CLAUDE_historico_completo.md

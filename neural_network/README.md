@@ -1,8 +1,11 @@
 # Neural networks
 
-Everything current lives in [`fragments/`](fragments/README.md): the training
-loop over per-residue fragments, the allele-conditioned variant, the experiment
-queue and the summaries.
+Everything current lives in [`fragments/`](fragments/README.md): the trainer
+(`train_allele.py`, eight models in one pass with the allele as groove, one-hot
+or family) and the two summaries that read its records. The matrix trainer
+`train_fragments.py` and the queue `queue_allele.py` were deleted on 15 Dec
+2026 — the first because its data chain no longer exists, the second because its
+four hardcoded paths had been dead since 15 Dec and one of them never existed.
 
 The historical trainers (`MLP/` and `logistic_regression/`) were removed: they
 read `data_input_nn_shuffled_concatenate`, which the pipeline no longer

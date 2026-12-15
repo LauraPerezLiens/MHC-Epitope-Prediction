@@ -1,7 +1,6 @@
 # Data
 
-Local datasets are excluded from Git. Only this README and
-[used_data/README.md](used_data/README.md) are versioned.
+Local datasets are excluded from Git. Only this README is versioned.
 
 > Index rewritten on **15 Dec 2026**. The version it replaces was written on 9
 > Dec and corrected on 13 Dec, and had fallen a whole chain behind: it described
@@ -42,9 +41,8 @@ In dependency order. Every step declares its input in its `manifest.json`.
 | `data_raw_full_20261201_clean_final/` | 33 M | That export **with the allele resolved down to a concrete allele**, by `finalize_allele_labels.py` (1 Dec). Of 2,152,988 input rows it keeps **2,043,700** and drops 109,288: the ones that could not be taken from family down to allele (64,293 were unresolved `HLA-DR`). Assigned by 7 rules: `iedb` 1,898,113, `estudio_curado` 83,332, `tipaje_donante` 29,156, the rest minor. **This is the live input of the windows.** |
 | `parent_proteins_20261214/` | 31 M | **The live parent proteins**: 32,939 from UniProt, 20,449,592 residues, median 461 aa. Reads from `clean_final`. |
 | `fragments_w25_coord_20261214/` | 252 M | **The windows.** 25 aa, step 1, **one row per window**, `label=1` if the window contains a whole epitope. **53,513,390 rows, prevalence 11.34 %.** The label is **by coordinate**, Laura's decision of 14 Dec. |
-| `splits_w25_coord_20261214/` | 151 M | Their partition, by `extend_splits.py`: **carries over the previous one and places only the rows that were not in it** — 53,347,300 of 53,513,390 inherited, 99.69 %, and 166,090 placed by the same greedy, which is exactly what `tcell` brings. 80.0/10.1/10.1 with prevalence 11.18/11.96/12.03 %. |
 | `fragments_w25_coord_20261214_alelo/` | 500 M | The windows **expanded to one row per (window, allele)**, with the 34-aa pseudosequence attached. 58,002,669 rows, factor 1.084, prevalence 18.20 %. **This is the table an allele arm needs** (one-hot of 458, or the groove). |
-| `splits_w25_coord_20261214_alelo/` | 313 M | That table's partition, written by the same step through `--out-splits`. **No manifest of its own**: its provenance is the `_alelo` fragments' manifest. |
+| `splits_w25_coord_20261214_alelo/` | 313 M | **The one live partition**, written by the same step through `--out-splits`. **One row per window, not per allele**, despite the `_alelo` in its name: the key `(familia, accession, fragmento)` is unique and its 53,509,748 rows match `_ventana` exactly. Its SHA-256 `c2234100…` is the one the training table records, verified identical on 15 Dec. 80.0/10.1/10.1 with prevalence 11.18/11.96/12.03 %. |
 | `fragments_w25_coord_20261214_ventana/` | 294 M | Back to **one row per window**, keeping the allele columns. 53,509,748 rows, prevalence 11.34 %. **This is what the live training table is built from.** Its file is `windows_una_por_ventana.parquet`, not `windows_alelo.parquet`: same schema, different granularity. |
 | `augmented_w25/` | 3.2 G | **BLOSUM62 augmentation**, `repo` method (one variant per position, deterministic highest-scoring substitute), **TRAIN only**: 42,723,686 originals x 26 = **1,110,815,836 rows**. 14 columns; `group_id` is the unit of independence. |
 | `training_table_w25_coord_20261214_aug_ventana/` | 5.0 G | **The table the training reads.** Columnar `.npy`, not parquet: `pos`, `split`, `label`, `familia`, `alelo`, `es_original`, `pos_mutada`, `pos_original`, `pseudo_idx`, `tiene_pseudosecuencia`. 1,110,815,836 augmented TRAIN rows + 10,786,062 unaugmented VAL/TEST. |
@@ -92,12 +90,6 @@ The consumers — `allele_dataset.py`, `build_splits.py`, `augment_blosum62.py` 
 there and in the other two scripts' ordered tuples. A directory holds one of the
 two, never both, so their relative order is immaterial.
 
-### Why `splits_w25_alelo_20261202_justo/` is still here
-
-| Folder | Size | What it is |
-|---|---:|---|
-| `splits_w25_alelo_20261202_justo/` | 164 M | **The parent of the live partition.** `extend_splits.py` carried 99.69 % of today's assignments over from it and records its SHA-256 `db6668f5…`. It is also the partition on whose TRAIN the 2 Dec scaler was fitted. Its own chain — the by-containment windows — was deleted on 15 Dec; this survives because deleting it would leave that inheritance with no way to be checked. |
-
 ## Embeddings: one store, chained with two small ones
 
 | Folder | Size | Vectors | What it is |
@@ -143,7 +135,7 @@ nothing.
 
 | Folder | Size | What it is |
 |---|---:|---|
-| `scalers_w25_alelo_20261202/` | 259 K | The scaler of the 2 Dec chain. **The run of 15 Dec morning used it**, and its own audit, [`reports/audits/scaler_transfer_20261213.json`](../reports/audits/scaler_transfer_20261213.json), says `reutilizable: false`. |
+| `scalers_w25_alelo_20261202/` | 259 K | The finished scaler of the 2 Dec chain (`scaler.npz` `9a47b119…`). Its own audit, [`reports/audits/scaler_transfer_20261213.json`](../reports/audits/scaler_transfer_20261213.json), had already ruled it `reutilizable: false` against the consolidated store, so its only remaining use was to make `results/w25_alelo_primary`'s weights scorable — and those went the same day. |
 | `scalers_w25_alelo_20261213_aug/` | 827 K | A **half-finished** fit: `next_chunk` 1,800 of 16,620. **Not resumable into anything usable** — see below. |
 | `scalers_w25_coord_20261214_aug/` | — | **The one being fitted**, exact, over today's TRAIN. |
 
@@ -181,23 +173,26 @@ count is **1,110,815,836**, exactly the manifest's.
 
 | Folder | Size | What it is |
 |---|---:|---|
-| `secondary_structure_20261125/` | 39 M | Q3 (C/H/E) per whole protein, 99.41 % coverage. Usable as it stands, though the line is **closed** as a negative result (§0.19.3). |
-| `parent_proteins_20261127/` | 31 M | The 33,037 proteins of the 1-2 Dec chain. Superseded by `parent_proteins_20261214`, kept as the provenance of the embedding store's sequences. |
-| `listas/` | 3.9 M | The two working lists of 14 Dec: **387,234** candidate variants and the **39,156** that had to be embedded. They are the record of what was added to the store. |
-| `used_data/` | 31 G | Archives verified with SHA-256 and `verification.json`. `data_uniref50.tar.zst` **25 G**, of the UniRef line, **closed** (its script and its test were retired on 27 Nov). `data_intermediate.tar.zst` 4.8 G, `contradiction_sources/` 1.1 G, two IEDB raw dumps ~200 M. |
+| `secondary_structure_20261215/` | 25 M | Q3 (C/H/E) **per whole protein**, keyed by `accession` and carrying the whole sequence beside the whole Q3 string so a slice can be checked before use. **32,922 proteins, 99.39 % of the live parent proteins**; the 201 left are non-canonical (`B`/`U`/`X`/`Z`), which ProteinUnet cannot read, so **everything predictable is predicted**. Sources: 30,933 historical (29 May), 1,320 ProteinUnet of 25 Nov, **669 ProteinUnet of 15 Dec**. Built by `extend_secondary_structure_store.py`, which predicts only the gap. Verified on writing: length of structure equals length of sequence in all, alphabet only C/H/E, no duplicate accessions, sequences identical to the parent proteins', and **zero inherited structures altered**. The line is **closed** as a negative result (§0.19.3), so this is archive material for writing that result up, not an input of the live pipeline. |
+| `secondary_structure_20261125/` | 55 M | **Redundant, pending deletion.** The predecessor store, the one the 15 Dec run extended. Checked on 15 Dec: its 32,253 accessions are **all** in the new store and **not one structure differs**, so it holds nothing the live store does not. The 41 M CSV beside the parquet is a rendering of the same thing. |
 
 ## Deleted on 15 Dec 2026
 
-About **50 GB**, all of it superseded, each checked for owner `nap` and zero open
-files before going.
+About **81 GB**, all of it superseded, each checked for owner `nap` and zero open
+files (`lsof +D`) before going.
 
 | What | Size | Why |
 |---|---:|---|
 | `augmented_w25` (the 2 Dec one) and `training_table_w25_alelo_20261213_aug` | 8.7 G | The augmentation of the 2 Dec chain and its table. The 14 Dec decision superseded them and that table has **no result**: nothing in `results/` came from it. |
 | `augmented_w25_coord_20261214` | 1.7 M | Not an augmentation: the **scaffolding** that produced the candidate list — 13,326 originals, to find out which variants needed embedding. Its answer lives in `listas/` and in the two small stores. |
+| `parent_proteins_20261127/` | 31 M | The 33,037 proteins of the 1-2 Dec chain. The live chain uses `parent_proteins_20261214` (32,939, 100 % coverage), and the two **agree exactly** where they overlap: 32,851 shared accessions, **zero differing sequences**. Its 186 exclusive proteins are parents of `data_raw_full_20261126_clean`, an export that no longer exists. SHA-256 of what went: parquet `6f23427a…`, csv `756f316d…`. |
+| `listas/` | 3.9 M | The two working lists of 14 Dec, neither read by any script. `faltan_variantes_20261214.txt` (39,156, `97b89913…`) was **verified redundant**: exactly the sequences of the variants store's `chunk_*_seq.txt`, zero differences. `candidatas_variantes_20261214.txt` (387,234 unique, `90ae9d3e…`) was the record of what was *considered*; Laura's decision of 15 Dec was to drop it too. What it certified: of 387,234 candidate variants, 348,078 were already in the store and **39,156** had to be embedded. |
+| `scalers_w25_alelo_20261213_aug/` | 827 K | A `scaler_progreso.npz` (`588e8785…`) and nothing else: an **abandoned partial fit** of 14 Dec, superseded before it finished by the 14 Dec chain. No `scaler.npz` was ever written. |
 | `embeddings_prott5_w25_alelo_20261213_control` | 39 G | A compact store **5 % written** (40 chunks of 786) for the unaugmented arm **of the 2 Dec chain**. Dead on both counts. |
 | `fragments_w25_deslizante_20261201_final2`, `fragments_w25_deslizante_20261202_alelo`, `splits_w25_deslizante_20261201_final2` | 1.1 G | The windows labelled **by containment** (prevalence 15.60 %) and their expansion. Replaced by the label by coordinate. |
 | `training_table_w25_alelo_20261202_justo`, `training_table_w25_alelo_20261213` | 594 M | The first was already declared useless: its `pos` addresses the 15,703,251-sequence store the merge consumed, so every address points somewhere else. The second is the unaugmented arm whose store went with it. |
+| `used_data/` | **31 G** | The four verified archives, none of them feeding anything live. `data_uniref50.tar.zst` **26 G** was the BERTs' MLM pretraining corpus, of the **closed** SecondaryBERT line. `data_intermediate.tar.zst` 5.0 G held the historical classifications and `secondary_struct_{human,mouse}.csv`, the origin of the store's 30,933 `historico_20260529` entries — **those predictions are still live inside `secondary_structure_20261215/`**, and ProteinUnet recomputes that many in about 80 min of CPU if it ever came to it. The two IEDB raw dumps, 214 M, were dated snapshots of a database that **publishes no release** and so cannot be asked for again in that state; the live download is `data_raw_full_20261126`. **Record of the four, with their SHA-256: [`reports/audits/used_data_borrado_20261215.md`](../reports/audits/used_data_borrado_20261215.md).** |
+| `splits_w25_alelo_20261202_justo/` and `splits_w25_coord_20261214/` | 315 M | The two **ancestor partitions**. The first was the only one built from scratch by connected component (0 fragments and 0 proteins across splits, 11,193 of 108,320 `pmid` crossing and declared); the second was the `extend_splits.py` output that the allele step superseded. The live partition is a **full table, not a delta**, so nothing at runtime referred to them — only docstrings and examples. **Their manifests survive, embedded in `splits_w25_coord_20261214_alelo/manifest.json`**, which had none of its own: they are the only record of how 99.69 % of today's rows were placed and of the 32,630 fragments resolved after the fact. |
 | `claude_md_backups/` | 193 K | **Moved, not deleted**, to `docs/archive/CLAUDE_historico_completo.md`: it is not data. It still has its own line in `.gitignore`, because `docs/` *is* versioned and `CLAUDE.md` has deliberately never been. |
 
 > **One thing that is now stale because of this:** `neural_network/fragments/queue_allele.py`
@@ -221,7 +216,8 @@ They break nothing live, but it is worth knowing when reading a manifest:
 - `data/fragments_w25_centrado_20261201_final2` — the centred arm, dropped once
   it was found that the sliding one contains it 100 %.
 - `data/data_raw_full_20261126_clean` — the intermediate filtered export, deleted
-  on 9 Dec. Cited by `parent_proteins_20261127/manifest.json`. It is regenerated
+  on 9 Dec. It was cited by `parent_proteins_20261127/manifest.json`, which went
+  on 15 Dec, so nothing points at it any more. It is regenerated
   from the raw data, but getting from there back to `clean_final` also requires
   redoing the allele rescue, whose `clean_rescatado` link no longer exists.
 - `data/augmented_w25_alelo_20261202_justo_repo` — the 9 Dec rename of the 2 Dec
