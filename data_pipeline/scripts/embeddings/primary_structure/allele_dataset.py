@@ -1060,7 +1060,7 @@ class AlleleDataset:
                 print(f"  variant budget: {variants_per_epoch} of {n_var} per "
                       f"original, {self._buckets} rotating groups", flush=True)
             sel = self._epoch_mask(0)
-        self.sel = np.flatnonzero(sel)
+        self.sel = np.flatnonzero(sel).astype(np.int32)
         if not len(self.sel):
             raise SystemExit("ABORTED: no rows left after the filters")
 
@@ -1071,10 +1071,11 @@ class AlleleDataset:
             there = np.array([self._path(c).exists() for c in self.chunks])
             if not there.all():
                 keep = np.isin(self.chunk, self.chunks[there])
-                for a in ("pos", "allele", "y", "family", "chunk", "row"):
-                    setattr(self, a, getattr(self, a)[keep])
+                # Narrow `sel` and rebuild from it, rather than filtering each
+                # array: the chunk index of `_materialise` would otherwise be
+                # left pointing at rows that are no longer there.
                 self.sel = self.sel[keep]
-                self.chunks = np.unique(self.chunk)
+                self._materialise()
                 if verbose:
                     print(f"  (present chunks only: {len(self.chunks)} chunks, "
                           f"{len(self.y):,} rows)", flush=True)
@@ -1090,14 +1091,81 @@ class AlleleDataset:
                   f"chunks {len(self.chunks)}", flush=True)
 
     def _materialise(self) -> None:
-        """Bring the selected rows into memory: 19 bytes a row."""
+        """Bring the selected rows into memory, in the narrowest dtype each
+        column admits, and build the index that locates a chunk's rows.
+
+        WHY THE DTYPES ARE NARROWED
+        ---------------------------
+        On the augmented table this method is the process's largest allocation
+        and `self.sel` alone was 8.9 GB. Measured on 21 Dec 2026, the steady
+        resident set was 46 GB with a 77 GB peak, on a server shared with
+        another user's work, so every column is kept in the smallest type that
+        cannot overflow:
+
+        - `sel`   int64 -> int32: the table has 1,121,601,898 rows, under the
+          2,147,483,647 an int32 holds.  -4.5 GB
+        - `pos`   is **not kept**: `_decode` turns it into (chunk, row) and the
+          training loop never needs it again. `_pos_at` reads the few rows
+          `--selftest` wants straight from the column memmap.  -4.5 GB
+        - `y`     float32 -> the uint8 of the column; `_batch` casts the 2,048
+          rows of a batch, which costs nothing.  -3.4 GB
+        - `chunk` int32 -> uint16: 16,640 chunk keys.  -2.2 GB
+        - `row`   int32 -> uint16: 20,000 vectors a chunk.  -2.2 GB
+
+        THE CHUNK INDEX, WHICH IS WHAT THE WINDOW READS
+        -----------------------------------------------
+        `_window_batches` needs the rows of the 12 chunks it has open. It used
+        to find them with `np.flatnonzero(np.isin(self.chunk, g))`, a full scan
+        of all 1.11 billion rows **once per window**. Measured in isolation on
+        21 Dec 2026: **78-84 s a window**, and with 1,387 windows an epoch that
+        is **30-32 h of pure CPU per epoch**, more than the whole read.
+
+        Sorting the rows by chunk key once leaves every chunk's rows in one
+        contiguous range, so a window is 12 slices and a sort of the ~800k
+        indices it holds. The sort is what makes the result **identical** to
+        the scan it replaces, which returned the indices ascending: same rows,
+        same order, so no RNG draw downstream shifts.
+        """
         col = self.columns
-        self.pos = np.asarray(col["pos"])[self.sel]
+        pos = np.asarray(col["pos"])[self.sel]
         self.allele = np.asarray(col["alelo"])[self.sel]
-        self.y = np.asarray(col["label"])[self.sel].astype(np.float32)
+        self.y = np.asarray(col["label"])[self.sel]
         self.family = np.asarray(col["familia"])[self.sel]
-        self.chunk, self.row = self._decode(self.pos)
+        chunk, row = self._decode(pos)
+        del pos
+        self.chunk = chunk.astype(np.uint16)
+        self.row = row.astype(np.uint16)
+        del chunk, row
         self.chunks = np.unique(self.chunk)
+        # Rows sorted by chunk key, and where each key's range begins. The
+        # int64 that argsort returns is freed at once; its peak costs 8.9 GB
+        # for a few seconds, against the 30 h an epoch it saves.
+        order = np.argsort(self.chunk, kind="stable")
+        self._order = order.astype(np.int32)
+        del order
+        self._start = np.zeros(int(self.chunk.max()) + 2, dtype=np.int64)
+        self._start[1:] = np.cumsum(np.bincount(
+            self.chunk, minlength=len(self._start) - 1))
+
+    def _rows_of_chunks(self, keys) -> np.ndarray:
+        """The selected rows that live in chunks `keys`, ascending.
+
+        Identical to `np.flatnonzero(np.isin(self.chunk, keys))`, which is
+        what it replaces; see `_materialise`.
+        """
+        parts = [self._order[self._start[int(c)]:self._start[int(c) + 1]]
+                 for c in keys]
+        out = np.concatenate(parts) if parts else np.empty(0, np.int32)
+        out.sort()
+        return out
+
+    def _pos_at(self, i: int) -> int:
+        """The global position of selected row `i`, read from disk on demand.
+
+        `pos` is not held in memory (see `_materialise`); only `--selftest`
+        needs it, for a handful of rows.
+        """
+        return int(self.columns["pos"][int(self.sel[i])])
 
     def _epoch_mask(self, epoch: int) -> np.ndarray:
         """Base mask plus this epoch's share of the variants.
@@ -1164,7 +1232,7 @@ class AlleleDataset:
         """
         if self._base is None:
             return
-        self.sel = np.flatnonzero(self._epoch_mask(epoch))
+        self.sel = np.flatnonzero(self._epoch_mask(epoch)).astype(np.int32)
         self._materialise()
         if self.verbose:
             print(f"  epoch {epoch}: {len(self.y):,} rows | prevalence "
@@ -1240,7 +1308,10 @@ class AlleleDataset:
                  # And the family index, for the coarsest arm: the allele
                  # reduced to HLA-A / HLA-B / ... , eleven columns.
                  "familia": self.family[idx],
-                 "y": self.y[idx]}
+                 # float32 here and not in the column: the loss needs a
+                 # float and `_to_device` infers the dtype from the array,
+                 # but keeping 1.1 billion labels as float32 cost 3.4 GB.
+                 "y": self.y[idx].astype(np.float32)}
         if self.return_indices:
             batch["idx"] = idx
         return batch
@@ -1421,7 +1492,7 @@ class AlleleDataset:
             open_chunks = {int(c): (np.load(self._path(c)) if whole_chunks
                                     else np.load(self._path(c), mmap_mode="r"))
                            for c in g}
-            window = np.flatnonzero(np.isin(self.chunk, g))
+            window = self._rows_of_chunks(g)
             slices: list[tuple[str, np.ndarray]] = []
             for r in regimes:
                 sel = (window if r.frac_pos is None else
@@ -1500,7 +1571,7 @@ class AlleleDataset:
                      f"chunk_{local:06d}_seq.txt").read_text().split("\n")
             where = idx[self.chunk[idx] == c]
             for i in where:
-                expected = stores.seq_at(self.pos[i]).decode()
+                expected = stores.seq_at(self._pos_at(i)).decode()
                 if lines[self.row[i]] != expected:
                     failures += 1
                     if failures <= 3:
