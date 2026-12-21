@@ -133,6 +133,42 @@ aporta es **estratificación** —ordenar mejor unos alelos frente a otros segú
 que cada uno presenta de media— y **prácticamente nada es discriminación dentro
 de un alelo**, que es lo que un predictor de presentación tiene que hacer.
 
+> 🔴 **CORRECCIÓN DEL 21 DIC 2026, LA MISMA TARDE: esto NO es un resultado
+> sobre la representación del alelo. Es una consecuencia forzosa de la
+> arquitectura, y la conclusión de arriba está mal leída.**
+>
+> Los cuatro brazos de alelo concatenaban el alelo **después** del cuerpo, y
+> una sola capa lineal sobre `[body(péptido), alelo]` da
+>
+>     logit(x, a) = W_b · body(x) + W_a · a + b
+>
+> Para un alelo fijo, `W_a · a` es una constante, de modo que para dos péptidos
+> del mismo alelo
+>
+>     logit(x1, a) − logit(x2, a) = W_b · (body(x1) − body(x2))
+>
+> que no depende de `a`. **El orden de los péptidos dentro de un alelo es
+> idéntico para los 458 alelos, por construcción.** Lo único que el alelo podía
+> aprender era un desplazamiento por alelo —«este alelo presenta más»—, nunca
+> cuáles. Y por eso los cuatro brazos son parametrizaciones distintas de esa
+> misma constante: `mlp_prior`, con UNA dimensión, tiene exactamente la
+> capacidad expresiva de `mlp_pseudo` sobre los alelos de TRAIN.
+>
+> Comprobado empíricamente además del álgebra: con fusión tardía la variación
+> del orden dentro de un alelo entre alelos es **6·10⁻⁸** (ruido de coma
+> flotante); con fusión temprana, **0,196**.
+>
+> **Qué sigue valiendo y qué no.** Las cifras de este informe son correctas y
+> las comparaciones GLOBAL entre brazos siguen siendo válidas —todos vieron los
+> mismos datos—. Lo que no vale es la lectura: el MACRO plano de 0,002 no dice
+> que la pseudosecuencia no discrimine, dice que **esta arquitectura no puede
+> discriminar dentro de un alelo**, le entre lo que le entre. La pregunta
+> «¿sirve meter el alelo?» **no está respondida** por este informe y hay que
+> rehacerla con `--fusion early`, que es el valor por omisión desde hoy.
+>
+> El hallazgo lo aportó una revisión externa del código; la verificación y la
+> corrección son de esta sesión.
+
 El desglose por familia lo enseña en tres escalones. En `alelo_prior`, con el
 alelo visto:
 

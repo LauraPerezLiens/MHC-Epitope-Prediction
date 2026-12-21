@@ -17,7 +17,12 @@ the same batches in the same order:
   `mlp_pseudo` w*1024 -> 512 -> 128, concat 714 -> 1     MLP, allele as groove
   `mlp_onehot` w*1024 -> 512 -> 128, concat 351 -> 1     MLP, allele as one-hot
   `mlp_familia` w*1024 -> 512 -> 128, concat 11 -> 1     MLP, allele as family
-  `mlp_prior`  w*1024 -> 512 -> 128, concat 1 -> 1       MLP, allele as base rate
+  `mlp_prior`  w*1024 + 1 -> 512 -> 128 -> 1                MLP, allele as base rate
+
+  Since 21 Dec 2026 the four MLP arms fuse the allele at the INPUT
+  (`--fusion early`). Fusing it at the head, which is what the runs of
+  13-21 Dec did, makes it a per-allele constant that cannot reorder the
+  peptides of one allele; see `MlpAllele`.
 
 The shape is the one Laura asked for: **the allele enters concatenated to the
 penultimate layer**, not at the input. That is late fusion: the two hidden
@@ -188,7 +193,8 @@ def regime_of(key: str) -> str:
 def build_models(nn, flat_dim: int, pseudo_dim: int, onehot_dim: int,
                  family_dim: int, dropout: float,
                  hidden: tuple[int, ...] = (512, 128),
-                 activation: str = "relu"):
+                 activation: str = "relu",
+                 fusion: str = "early"):
     """The six models. Those with the allele need their own class: the allele
     vector is concatenated, so they are not sequential.
 
@@ -205,8 +211,8 @@ def build_models(nn, flat_dim: int, pseudo_dim: int, onehot_dim: int,
     """
     act = {"relu": nn.ReLU, "gelu": nn.GELU}[activation]
 
-    def body_layers(dims):
-        layers, prev = [], flat_dim
+    def body_layers(dims, first: int | None = None):
+        layers, prev = [], flat_dim if first is None else first
         for d in dims:
             layers += [nn.Linear(prev, d), nn.LayerNorm(d), act(),
                        nn.Dropout(dropout)]
@@ -214,16 +220,67 @@ def build_models(nn, flat_dim: int, pseudo_dim: int, onehot_dim: int,
         return layers, prev
 
     class MlpAllele(nn.Module):
-        """The body over the peptide, and the allele enters the last layer."""
+        """Peptide and allele, fused at the input (`early`) or at the head
+        (`late`).
+
+        🔴 WHY `early` IS THE DEFAULT SINCE 21 DEC 2026
+        ----------------------------------------------
+        `late` was the shape asked for on 13 Dec 2026 -- body over the peptide,
+        allele concatenated to the last layer -- and it **cannot represent
+        allele specificity at all**. With one linear head over
+        [body(peptide), allele]:
+
+            logit(x, a) = W_b . body(x) + W_a . a + b
+
+        For a fixed allele `W_a . a` is a constant, so for two peptides of the
+        same allele
+
+            logit(x1, a) - logit(x2, a) = W_b . (body(x1) - body(x2))
+
+        which does not involve `a`. The ranking of peptides WITHIN an allele is
+        therefore the same for every allele, and the only thing the allele can
+        learn is a per-allele offset: "this allele presents more peptides",
+        never which ones. All four encodings -- pseudosequence, one-hot,
+        family, prior -- reduce to different parametrisations of that one
+        constant, which is why `mlp_prior`, one dimension, has exactly the
+        expressive capacity of `mlp_pseudo` over the alleles of TRAIN.
+
+        Our own measurement said so before the algebra did, and it was
+        misread as a result about the representation: in
+        `reports/codificacion_alelo_20261221.md` the ROC-AUC averaged WITHIN
+        each allele was **0.6790 to 0.6811 across all five arms, a range of
+        0.002**, while the global one spread over 0.100. That report concluded
+        "the pseudosequence stratifies, it does not discriminate". The true
+        reading is that **this architecture cannot discriminate within an
+        allele**, whatever goes in.
+
+        MHC specificity is an interaction: which residue fits pocket B depends
+        on what sits at position 45 of the groove. A sum cannot represent a
+        product. NetMHCpan concatenates peptide and pseudosequence at the
+        INPUT and passes both through the hidden layers; `early` does the same,
+        so the first layer sees W . [x ; a] and the nonlinearities downstream
+        can form peptide x allele terms.
+
+        `late` is kept, and only reproduces the runs of 13-21 Dec 2026. Any
+        conclusion about "does the allele help" drawn with it is a conclusion
+        about a model that could not use it.
+        """
 
         def __init__(self, extra: int) -> None:
             super().__init__()
-            layers, last = body_layers(hidden)
-            self.body = nn.Sequential(*layers)
-            self.head = nn.Linear(last + extra, 1)
+            if fusion == "early":
+                layers, last = body_layers(hidden, first=flat_dim + extra)
+                self.body = nn.Sequential(*layers)
+                self.head = nn.Linear(last, 1)
+            else:
+                layers, last = body_layers(hidden)
+                self.body = nn.Sequential(*layers)
+                self.head = nn.Linear(last + extra, 1)
 
         def forward(self, x):
             peptide, allele = x
+            if fusion == "early":
+                return self.head(self.body(torch.cat([peptide, allele], 1)))
             return self.head(torch.cat([self.body(peptide), allele], dim=1))
 
     class Concat(nn.Module):
@@ -370,6 +427,15 @@ def main() -> int:
                      help="hidden activation. relu is the historical MLP's "
                           "and the default since 21 Dec 2026; pass gelu to "
                           "reproduce the runs of Nov and mid-Dec 2026")
+    ap_.add_argument("--fusion", choices=("early", "late"), default="early",
+                     help="where the allele enters the MLP arms. early "
+                          "concatenates it to the INPUT, so the hidden "
+                          "layers can form peptide x allele terms; late "
+                          "concatenates it to the last layer, which makes "
+                          "it a per-allele constant that CANNOT change the "
+                          "ranking of peptides within an allele (see "
+                          "MlpAllele). early is the default since 21 Dec "
+                          "2026; late only reproduces the runs of 13-21 Dec")
     ap_.add_argument("--scheduler", choices=("none", "cosine"),
                      default="cosine",
                      help="learning-rate schedule. cosine is "
@@ -536,7 +602,7 @@ def main() -> int:
     hidden = tuple(args.hidden)
     body = " -> ".join(str(h) for h in hidden)
     models = build_models(nn, flat_dim, pseudo_dim, n_alleles, n_families,
-                          args.dropout, hidden, args.activation)
+                          args.dropout, hidden, args.activation, args.fusion)
     if args.no_pseudo:
         models = {k: v for k, v in models.items() if k not in WITH_PSEUDO}
     if args.no_onehot:
@@ -567,7 +633,7 @@ def main() -> int:
         for r in regimes:
             fresh = build_models(nn, flat_dim, pseudo_dim, n_alleles,
                                  n_families, args.dropout, hidden,
-                                 args.activation)
+                                 args.activation, args.fusion)
             for k in base_models:
                 models[f"{k}{SEP}{r.name}"] = fresh[k]
     models = {k: m.to(dev) for k, m in models.items()}
@@ -939,7 +1005,8 @@ def main() -> int:
             # Checked on resume: a checkpoint of another configuration would
             # load its weights into a different network and train on silently.
             "firma": {"models": sorted(models), "hidden": list(hidden),
-                      "activation": args.activation, "batch": args.batch,
+                      "activation": args.activation, "fusion": args.fusion,
+                      "batch": args.batch,
                       "regimes": sorted(args.regimes), "seed": args.seed,
                       "table": str(args.table),
                       "variantes_por_epoca": args.variants_per_epoch},
@@ -950,7 +1017,8 @@ def main() -> int:
     if args.resume is not None:
         resumed = torch.load(args.resume, map_location=dev, weights_only=False)
         firma = {"models": sorted(models), "hidden": list(hidden),
-                 "activation": args.activation, "batch": args.batch,
+                 "activation": args.activation, "fusion": args.fusion,
+                 "batch": args.batch,
                  "regimes": sorted(args.regimes), "seed": args.seed,
                  "table": str(args.table),
                  "variantes_por_epoca": args.variants_per_epoch}
@@ -1235,26 +1303,37 @@ def main() -> int:
             "lr_prior": "Linear(w*1024 + 1 -> 1)",
             "mlp": f"w*1024 -> {body} -> 1, LayerNorm + "
                    f"{args.activation.upper()} + Dropout",
-            "mlp_pseudo": f"w*1024 -> {body}, concat groove one-hot "
-                          f"{pseudo_dim}, -> 1 (late fusion: the allele enters "
-                          f"the last layer)",
-            "mlp_onehot": f"w*1024 -> {body}, concat allele one-hot "
-                          f"{n_alleles}, -> 1 (late fusion, same shape as "
-                          f"mlp_pseudo: the only difference is how the allele "
-                          f"is encoded)",
-            "mlp_familia": f"w*1024 -> {body}, concat family one-hot "
-                           f"{n_families}, -> 1 (late fusion, same shape "
-                           f"again: the floor of the three encodings)",
-            "mlp_prior": f"w*1024 -> {body}, concat ONE number, the "
-                         f"standardised log-odds of the allele's TRAIN "
-                         f"prevalence, -> 1 (late fusion, same shape again: "
-                         f"the lookup table of base rates that the other "
-                         f"three have to beat to earn their place)",
+            "fusion": (
+                "early: the allele is concatenated to the INPUT, so the "
+                "hidden layers can form peptide x allele terms"
+                if args.fusion == "early" else
+                "late: the allele is concatenated to the LAST layer, which "
+                "makes it a per-allele constant and leaves the ranking of "
+                "peptides within an allele identical for every allele"),
+            "mlp_pseudo": (
+                f"w*1024 + 34*21={pseudo_dim} -> {body} -> 1"
+                if args.fusion == "early" else
+                f"w*1024 -> {body}, concat groove one-hot {pseudo_dim}, -> 1"),
+            "mlp_onehot": (
+                f"w*1024 + {n_alleles} -> {body} -> 1"
+                if args.fusion == "early" else
+                f"w*1024 -> {body}, concat allele one-hot {n_alleles}, -> 1"),
+            "mlp_familia": (
+                f"w*1024 + {n_families} -> {body} -> 1"
+                if args.fusion == "early" else
+                f"w*1024 -> {body}, concat family one-hot {n_families}, -> 1"),
+            "mlp_prior": (
+                f"w*1024 + 1 -> {body} -> 1, the one number being the "
+                f"standardised log-odds of the allele's TRAIN prevalence"
+                if args.fusion == "early" else
+                f"w*1024 -> {body}, concat ONE number, the standardised "
+                f"log-odds of the allele's TRAIN prevalence, -> 1"),
         },
         "optimizacion": {
             "optimizador": f"AdamW lr {args.lr:g} weight_decay "
                            f"{args.weight_decay:g}",
             "activacion": args.activation,
+            "fusion": args.fusion,
             "scheduler": (f"CosineAnnealingWarmRestarts T_0="
                           f"{args.scheduler_t0:g} epochs, T_mult="
                           f"{args.scheduler_tmult}, eta_min="
