@@ -4,7 +4,7 @@
 summarize_training.py — Reads the `history.jsonl` files and prints readable tables.
 
 `history.jsonl` holds one JSON line per epoch with the complete metrics of the
-four models, breakdown by family and by species included. It is the record §19
+four models, breakdown by family, by species and by allele included. It is the record §19
 requires, but it cannot be read by eye. This turns it into on-screen tables and
 CSV files.
 
@@ -83,7 +83,7 @@ def per_epoch(d: Path) -> pd.DataFrame:
 
 
 def breakdown(d: Path, by: str) -> pd.DataFrame:
-    """Breakdown of the LAST recorded epoch, by family or by species."""
+    """Breakdown of the LAST recorded epoch, by family, species or allele."""
     p = d / "history.jsonl"
     if not p.exists():
         return pd.DataFrame()
@@ -135,7 +135,7 @@ def main() -> int:
                     "val_prevalencia"]].to_string(index=False))
 
     written = []
-    for by in ("familia", "especie"):
+    for by in ("familia", "especie", "alelo"):
         bd = pd.concat([breakdown(d, by) for d in dirs], ignore_index=True)
         if bd.empty:
             continue
@@ -145,6 +145,20 @@ def main() -> int:
             t = sub.pivot_table(index=[by, "n_val", "val_prevalencia"],
                                 columns="modelo", values="val_roc_auc")
             print(t.round(4).sort_values("n_val", ascending=False).to_string())
+            if by != "alelo":
+                continue
+            # Within an allele a one-hot of the allele is a constant, so it
+            # cannot reorder two peptides of that allele: the macro mean is
+            # what separates discriminating inside the allele from merely
+            # placing each allele at its own base rate. Printed against the
+            # global figure of the same epoch, which is the only pair that
+            # makes the difference legible.
+            macro = t.mean().rename("ROC macro (mean over alleles)")
+            glob = (ep[(ep.ejecucion == run) & (ep.epoca == sub.epoca.iloc[0])]
+                    .set_index("modelo").val_roc_auc
+                    .rename("ROC global (all rows)"))
+            print("\n" + pd.concat([macro, glob], axis=1)
+                  .round(4).to_string())
         q = dirs[0].parent / f"resumen_VALIDATION_por_{by}.csv"
         bd.to_csv(q, index=False)
         written.append(q)
