@@ -1,0 +1,454 @@
+especie,clase,familia,alelo,tipo,filas,vigente_imgt_3_66_0,clave_pseudosec_I,cadena_alfa,cadena_beta,mutaciones,decision
+mouse,mhc-I,H2-D,H2-Db,haplotipo murino,44167,,H2-Db,,,,usar tabla clase I
+mouse,mhc-I,H2-D,H2-Dq,haplotipo murino,1400,,H2-Dq,,,,usar tabla clase I
+mouse,mhc-I,H2-D,H2-Dd,haplotipo murino,7,,H2-Dd,,,,usar tabla clase I
+mouse,mhc-I,H2-D,H2-Db Y159F mutant,mutante de laboratorio,1,,,,,Y159F,construir desde el salvaje
+mouse,mhc-I,H2-D,H2-Dk,haplotipo murino,1,,,,,,DESCARTAR: serotipo de baja resolucion
+mouse,mhc-I,H2-K,H2-Kb,haplotipo murino,51767,,H2-Kb,,,,usar tabla clase I
+mouse,mhc-I,H2-K,H2-Kd,haplotipo murino,24661,,H2-Kd,,,,usar tabla clase I
+mouse,mhc-I,H2-K,H2-Kk,haplotipo murino,11090,,H2-Kk,,,,usar tabla clase I
+mouse,mhc-I,H2-K,H2-Kq,haplotipo murino,33,,H2-Kq,,,,usar tabla clase I
+mouse,mhc-I,H2-K,"H2-Kb Y22F, M23I, E24S, D30N mutant",mutante de laboratorio,9,,,,,"Y22F,M23I,E24S,D30N",construir desde el salvaje
+mouse,mhc-I,H2-K,"H2-Kb D77S, K89A mutant",mutante de laboratorio,3,,,,,"D77S,K89A",construir desde el salvaje
+mouse,mhc-I,H2-L,H2-Ld,haplotipo murino,38,,H2-Ld,,,,usar tabla clase I
+mouse,mhc-I,H2-L,H2-Lq,haplotipo murino,2,,H2-Lq,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:01,alelo 4 digitos,219161,si,HLA-A0201,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*01:01,alelo 4 digitos,53956,si,HLA-A0101,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*11:01,alelo 4 digitos,45170,si,HLA-A1101,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*24:02,alelo 4 digitos,39161,si,HLA-A2402,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*03:01,alelo 4 digitos,38384,si,HLA-A0301,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*29:02,alelo 4 digitos,14804,si,HLA-A2902,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*68:02,alelo 4 digitos,14470,si,HLA-A6802,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*68:01,alelo 4 digitos,11742,si,HLA-A6801,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*23:01,alelo 4 digitos,11014,si,HLA-A2301,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:07,alelo 4 digitos,9671,si,HLA-A0207,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*33:03,alelo 4 digitos,8687,si,HLA-A3303,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*32:01,alelo 4 digitos,7995,si,HLA-A3201,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:05,alelo 4 digitos,6569,si,HLA-A0205,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*26:01,alelo 4 digitos,5774,si,HLA-A2601,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:04,alelo 4 digitos,5739,si,HLA-A0204,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*25:01,alelo 4 digitos,5316,si,HLA-A2501,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:03,alelo 4 digitos,5298,si,HLA-A0203,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A24,serotipo baja resolucion,4644,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*31:01,alelo 4 digitos,4541,si,HLA-A3101,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*30:01,alelo 4 digitos,4533,si,HLA-A3001,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*33:01,alelo 4 digitos,4447,si,HLA-A3301,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:02,alelo 4 digitos,4091,si,HLA-A0202,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*34:02,alelo 4 digitos,4025,si,HLA-A3402,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*66:01,alelo 4 digitos,3564,si,HLA-A6601,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*30:02,alelo 4 digitos,3264,si,HLA-A3002,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*36:01,alelo 4 digitos,3067,si,HLA-A3601,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*69:01,alelo 4 digitos,3062,si,HLA-A6901,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*11:02,alelo 4 digitos,3050,si,HLA-A1102,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A29,serotipo baja resolucion,3012,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A2,serotipo baja resolucion,2922,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*74:01,alelo 4 digitos,2873,si,HLA-A7401,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:06,alelo 4 digitos,2827,si,HLA-A0206,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*34:01,alelo 4 digitos,2534,si,HLA-A3401,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:11,alelo 4 digitos,2411,si,HLA-A0211,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A3,serotipo baja resolucion,1602,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*24:07,alelo 4 digitos,1544,si,HLA-A2407,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A11,serotipo baja resolucion,650,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A26,serotipo baja resolucion,438,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*03:02,alelo 4 digitos,430,si,HLA-A0302,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*26:08,alelo 4 digitos,411,si,HLA-A2608,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*24:06,alelo 4 digitos,405,si,HLA-A2406,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*24:13,alelo 4 digitos,250,si,HLA-A2413,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:17,alelo 4 digitos,237,si,HLA-A0217,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A1,serotipo baja resolucion,234,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A32,serotipo baja resolucion,115,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A25,serotipo baja resolucion,66,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A30,serotipo baja resolucion,44,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A68,serotipo baja resolucion,35,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*66:02,alelo 4 digitos,29,si,HLA-A6602,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A33,serotipo baja resolucion,21,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*30:14L,alelo 4 digitos,20,si,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A23,serotipo baja resolucion,18,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*01:03,alelo 4 digitos,7,si,HLA-A0103,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*11:10,alelo 4 digitos,7,si,HLA-A1110,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A31,serotipo baja resolucion,7,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*02:14,alelo 4 digitos,6,si,HLA-A0214,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*30:04,alelo 4 digitos,5,si,HLA-A3004,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*30:03,alelo 4 digitos,4,si,HLA-A3003,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*32:07,alelo 4 digitos,4,si,HLA-A3207,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*68:23,alelo 4 digitos,4,si,HLA-A6823,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*32:15,alelo 4 digitos,3,si,HLA-A3215,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:12,alelo 4 digitos,2,si,HLA-A0212,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*26:02,alelo 4 digitos,2,si,HLA-A2602,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*32:02,alelo 4 digitos,2,si,HLA-A3202,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*02:01 K66A mutant,mutante de laboratorio,1,si,,,,K66A,construir desde el salvaje
+human,mhc-I,HLA-A,HLA-A*02:01 T163A mutant,mutante de laboratorio,1,si,,,,T163A,construir desde el salvaje
+human,mhc-I,HLA-A,HLA-A*02:01 W167A mutant,mutante de laboratorio,1,si,,,,W167A,construir desde el salvaje
+human,mhc-I,HLA-A,HLA-A*03:07,alelo 4 digitos,1,si,HLA-A0307,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*24:03,alelo 4 digitos,1,si,HLA-A2403,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*24:87,alelo 4 digitos,1,si,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-A,HLA-A*29:13,alelo 4 digitos,1,si,HLA-A2913,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*31:08,alelo 4 digitos,1,si,HLA-A3108,,,,usar tabla clase I
+human,mhc-I,HLA-A,HLA-A*80:01,alelo 4 digitos,1,si,HLA-A8001,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*07:02,alelo 4 digitos,68613,si,HLA-B0702,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:05,alelo 4 digitos,45569,si,HLA-B2705,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*57:01,alelo 4 digitos,40663,si,HLA-B5701,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*08:01,alelo 4 digitos,39436,si,HLA-B0801,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:01,alelo 4 digitos,38698,si,HLA-B1501,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:02,alelo 4 digitos,36314,si,HLA-B1502,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:02,alelo 4 digitos,35375,si,HLA-B4402,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*40:01,alelo 4 digitos,34953,si,HLA-B4001,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*35:01,alelo 4 digitos,34917,si,HLA-B3501,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*40:02,alelo 4 digitos,31689,si,HLA-B4002,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*51:01,alelo 4 digitos,24440,si,HLA-B5101,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:03,alelo 4 digitos,23268,si,HLA-B4403,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*49:01,alelo 4 digitos,21676,si,HLA-B4901,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*18:01,alelo 4 digitos,13197,si,HLA-B1801,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*58:01,alelo 4 digitos,11364,si,HLA-B5801,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*14:02,alelo 4 digitos,10130,si,HLA-B1402,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*57:03,alelo 4 digitos,9260,si,HLA-B5703,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*13:02,alelo 4 digitos,7264,si,HLA-B1302,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*38:01,alelo 4 digitos,7205,si,HLA-B3801,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:09,alelo 4 digitos,7014,si,HLA-B2709,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*35:02,alelo 4 digitos,6117,si,HLA-B3502,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:10,alelo 4 digitos,5489,si,HLA-B1510,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*35:03,alelo 4 digitos,5190,si,HLA-B3503,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*45:01,alelo 4 digitos,4967,si,HLA-B4501,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:03,alelo 4 digitos,4940,si,HLA-B1503,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*50:01,alelo 4 digitos,4611,si,HLA-B5001,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*13:01,alelo 4 digitos,4435,si,HLA-B1301,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*39:01,alelo 4 digitos,4343,si,HLA-B3901,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:01,alelo 4 digitos,4196,si,HLA-B2701,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*42:01,alelo 4 digitos,3769,si,HLA-B4201,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*37:01,alelo 4 digitos,3756,si,HLA-B3701,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:05 C67S mutant,mutante de laboratorio,3736,si,,,,C67S,construir desde el salvaje
+human,mhc-I,HLA-B,HLA-B*27:02,alelo 4 digitos,3702,si,HLA-B2702,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*53:01,alelo 4 digitos,3480,si,HLA-B5301,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*38:02,alelo 4 digitos,3441,si,HLA-B3802,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*46:01,alelo 4 digitos,3330,si,HLA-B4601,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B7,serotipo baja resolucion,3198,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*27:09 C67S mutant,mutante de laboratorio,3126,si,,,,C67S,construir desde el salvaje
+human,mhc-I,HLA-B,HLA-B*41:01,alelo 4 digitos,3014,si,HLA-B4101,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*54:01,alelo 4 digitos,2852,si,HLA-B5401,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*56:01,alelo 4 digitos,2798,si,HLA-B5601,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*40:06,alelo 4 digitos,2795,si,HLA-B4006,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:08,alelo 4 digitos,2396,si,HLA-B2708,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:07,alelo 4 digitos,2271,si,HLA-B2707,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:17,alelo 4 digitos,2232,si,HLA-B1517,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*14:03,alelo 4 digitos,2210,si,HLA-B1403,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*35:07,alelo 4 digitos,2187,si,HLA-B3507,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*52:01,alelo 4 digitos,1796,si,HLA-B5201,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*55:02,alelo 4 digitos,1697,si,HLA-B5502,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B27,serotipo baja resolucion,1661,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*55:01,alelo 4 digitos,1655,si,HLA-B5501,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B40,serotipo baja resolucion,1624,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*27:04,alelo 4 digitos,1603,si,HLA-B2704,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*07:04,alelo 4 digitos,1596,si,HLA-B0704,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*35:08,alelo 4 digitos,1569,si,HLA-B3508,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:06,alelo 4 digitos,1511,si,HLA-B2706,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B39,serotipo baja resolucion,1336,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*27:03,alelo 4 digitos,1318,si,HLA-B2703,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*58:02,alelo 4 digitos,1207,si,HLA-B5802,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B35,serotipo baja resolucion,908,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B44,serotipo baja resolucion,672,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*51:08,alelo 4 digitos,624,si,HLA-B5108,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B51,serotipo baja resolucion,504,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B57,serotipo baja resolucion,399,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*39:24,alelo 4 digitos,261,si,HLA-B3924,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*18:03,alelo 4 digitos,215,si,HLA-B1803,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:09,alelo 4 digitos,206,si,HLA-B4409,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:27,alelo 4 digitos,201,si,HLA-B4427,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*73:01,alelo 4 digitos,181,si,HLA-B7301,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B8,serotipo baja resolucion,175,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*15:11,alelo 4 digitos,156,si,HLA-B1511,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:28,alelo 4 digitos,117,si,HLA-B4428,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*41:03,alelo 4 digitos,81,si,HLA-B4103,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B18,serotipo baja resolucion,77,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*39:06,alelo 4 digitos,72,si,HLA-B3906,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*57:02,alelo 4 digitos,71,si,HLA-B5702,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B37,serotipo baja resolucion,59,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*41:04,alelo 4 digitos,53,si,HLA-B4104,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:08,alelo 4 digitos,47,si,HLA-B4408,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B38,serotipo baja resolucion,47,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B13,serotipo baja resolucion,44,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*41:05,alelo 4 digitos,40,si,HLA-B4105,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B14,serotipo baja resolucion,36,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B15,serotipo baja resolucion,35,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*15:16,alelo 4 digitos,27,si,HLA-B1516,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*47:01,alelo 4 digitos,27,si,HLA-B4701,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*39:09,alelo 4 digitos,24,si,HLA-B3909,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*41:06,alelo 4 digitos,21,si,HLA-B4106,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:08,alelo 4 digitos,20,si,HLA-B1508,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*41:02,alelo 4 digitos,20,si,HLA-B4102,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:42,alelo 4 digitos,18,si,HLA-B1542,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*07:06,alelo 4 digitos,15,si,HLA-B0706,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B55,serotipo baja resolucion,15,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B62,serotipo baja resolucion,15,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*45:06,alelo 4 digitos,14,si,HLA-B4506,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:10,alelo 4 digitos,12,si,HLA-B2710,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*35:04,alelo 4 digitos,12,si,HLA-B3504,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*83:01,alelo 4 digitos,12,si,HLA-B8301,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:09,alelo 4 digitos,11,si,HLA-B1509,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B49,serotipo baja resolucion,11,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*35:06,alelo 4 digitos,10,si,HLA-B3506,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B50,serotipo baja resolucion,10,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*48:01,alelo 4 digitos,9,si,HLA-B4801,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*39:05,alelo 4 digitos,8,si,HLA-B3905,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:05,alelo 4 digitos,8,si,HLA-B4405,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B60,serotipo baja resolucion,7,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*15:13,alelo 4 digitos,6,si,HLA-B1513,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*39:10,alelo 4 digitos,6,si,HLA-B3910,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*51:02,alelo 4 digitos,6,si,HLA-B5102,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*15:18,alelo 4 digitos,5,si,HLA-B1518,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*27:05 L81A mutant,mutante de laboratorio,4,si,,,,L81A,construir desde el salvaje
+human,mhc-I,HLA-B,HLA-B61,serotipo baja resolucion,4,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*27:05 D74Y D77N mutant,mutante de laboratorio,3,si,,,,D77N,construir desde el salvaje
+human,mhc-I,HLA-B,HLA-B78,serotipo baja resolucion,3,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*27:16,alelo 4 digitos,2,si,HLA-B2716,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*50:02,alelo 4 digitos,2,si,HLA-B5002,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*57:01 I80N mutant,mutante de laboratorio,2,si,,,,I80N,construir desde el salvaje
+human,mhc-I,HLA-B,HLA-B58,serotipo baja resolucion,2,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B*38:14,alelo 4 digitos,1,si,HLA-B3814,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*40:13,alelo 4 digitos,1,si,HLA-B4013,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*44:04,alelo 4 digitos,1,si,HLA-B4404,,,,usar tabla clase I
+human,mhc-I,HLA-B,HLA-B*57:01 I80T mutant,mutante de laboratorio,1,si,,,,I80T,construir desde el salvaje
+human,mhc-I,HLA-B,HLA-B12,serotipo baja resolucion,1,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B45,serotipo baja resolucion,1,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-B,HLA-B53,serotipo baja resolucion,1,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-C,HLA-C*05:01,alelo 4 digitos,20939,si,HLA-C0501,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*03:04,alelo 4 digitos,14455,si,HLA-C0304,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*12:02,alelo 4 digitos,12352,si,HLA-C1202,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*04:01,alelo 4 digitos,12146,si,HLA-C0401,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*12:03,alelo 4 digitos,9808,si,HLA-C1203,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*08:02,alelo 4 digitos,8719,si,HLA-C0802,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*16:01,alelo 4 digitos,7515,si,HLA-C1601,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*06:02,alelo 4 digitos,7476,si,HLA-C0602,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*15:02,alelo 4 digitos,6690,si,HLA-C1502,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*14:02,alelo 4 digitos,6631,si,HLA-C1402,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*03:03,alelo 4 digitos,5455,si,HLA-C0303,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*07:02,alelo 4 digitos,4535,si,HLA-C0702,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*02:02,alelo 4 digitos,4009,si,HLA-C0202,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*01:02,alelo 4 digitos,3874,si,HLA-C0102,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*07:01,alelo 4 digitos,3291,si,HLA-C0701,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*14:03,alelo 4 digitos,3283,si,HLA-C1403,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*08:01,alelo 4 digitos,2114,si,HLA-C0801,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*17:01,alelo 4 digitos,2039,si,HLA-C1701,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*07:04,alelo 4 digitos,1547,si,HLA-C0704,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*03:02,alelo 4 digitos,1374,si,HLA-C0302,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*04:03,alelo 4 digitos,1281,si,HLA-C0403,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-Cw4,serotipo baja resolucion,105,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-C,HLA-C*15:05,alelo 4 digitos,93,si,HLA-C1505,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*07:06,alelo 4 digitos,68,si,HLA-C0706,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-Cw7,serotipo baja resolucion,14,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-C,HLA-C*16:02,alelo 4 digitos,10,si,HLA-C1602,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-C*12:04,alelo 4 digitos,3,si,HLA-C1204,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-Cw1,serotipo baja resolucion,3,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-C,HLA-Cw3,serotipo baja resolucion,3,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-C,HLA-Cw2,serotipo baja resolucion,2,,,,,,DESCARTAR: serotipo de baja resolucion
+human,mhc-I,HLA-C,HLA-C*12:15,alelo 4 digitos,1,si,HLA-C1215,,,,usar tabla clase I
+human,mhc-I,HLA-C,HLA-Cw12,serotipo baja resolucion,1,,,,,,DESCARTAR: serotipo de baja resolucion
+mouse,mhc-II,H2-IA,H2-IAb,otro,22886,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAg7,otro,6529,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAd,otro,254,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAs,otro,62,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAk,otro,40,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,"H2-IAg7 H56P, S57D mutant",mutante de laboratorio,36,,,,,"H56P,S57D",construir desde el salvaje
+mouse,mhc-II,H2-IA,H2-IAu,otro,22,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAq,otro,7,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAr,otro,3,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IA,H2-IAp,otro,2,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IE,H2-IEk,otro,117,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IE,H2-IEp,otro,61,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IE,H2-IEd,otro,42,,,,,,derivar clase II (haplotipo determina alfa y beta)
+mouse,mhc-II,H2-IE,"H2-IEk alpha E11Q, D66N mutant",mutante de laboratorio,3,,,,,"E11Q,D66N",construir desde el salvaje
+mouse,mhc-II,H2-IE,H2-IEr,otro,1,,,,,,derivar clase II (haplotipo determina alfa y beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*04:01,clase II cadena alfa/beta emparejada,25053,si,,DPA1*01:03,DPB1*04:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*03:01,clase II cadena alfa/beta emparejada,18842,si,,DPA1*01:03,DPB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:02/DPB1*05:01,clase II cadena alfa/beta emparejada,16254,si,,DPA1*02:02,DPB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*02:01,clase II cadena alfa/beta emparejada,14390,si,,DPA1*01:03,DPB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*14:01,clase II cadena alfa/beta emparejada,14122,si,,DPA1*02:01,DPB1*14:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*04:02,clase II cadena alfa/beta emparejada,12559,si,,DPA1*01:03,DPB1*04:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*01:01,clase II cadena alfa/beta emparejada,9976,si,,DPA1*02:01,DPB1*01:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*10:01,clase II cadena alfa/beta emparejada,8896,si,,DPA1*02:01,DPB1*10:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*13:01,clase II cadena alfa/beta emparejada,8327,si,,DPA1*02:01,DPB1*13:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*09:01,clase II cadena alfa/beta emparejada,7438,si,,DPA1*02:01,DPB1*09:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*17:01,clase II cadena alfa/beta emparejada,7179,si,,DPA1*02:01,DPB1*17:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DP,familia sin resolver,6075,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*06:01,clase II cadena alfa/beta emparejada,3635,si,,DPA1*01:03,DPB1*06:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*11:01,clase II cadena alfa/beta emparejada,2924,si,,DPA1*02:01,DPB1*11:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPB1*11:01,alelo 4 digitos,2307,si,,,DPB1*11:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*02:02/DPB1*19:01,clase II cadena alfa/beta emparejada,1377,si,,DPA1*02:02,DPB1*19:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*01:01,clase II cadena alfa/beta emparejada,570,si,,DPA1*01:03,DPB1*01:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*03:01,clase II cadena alfa/beta emparejada,514,si,,DPA1*02:01,DPB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*104:01,clase II cadena alfa/beta emparejada,402,si,,DPA1*01:03,DPB1*104:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03,alelo 4 digitos,379,si,,DPA1*01:03,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*02:04/DPB1*05:01,clase II cadena alfa/beta emparejada,258,si,,DPA1*02:04,DPB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPB1*04:01,alelo 4 digitos,102,si,,,DPB1*04:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*09:01,clase II cadena alfa/beta emparejada,100,si,,DPA1*01:03,DPB1*09:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:02/DPB1*03:01,clase II cadena alfa/beta emparejada,77,si,,DPA1*02:02,DPB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*02:01,clase II cadena alfa/beta emparejada,64,si,,DPA1*02:01,DPB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:02/DPB1*04:01,clase II cadena alfa/beta emparejada,56,si,,DPA1*02:02,DPB1*04:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPw2,otro,48,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPB1*04:02,alelo 4 digitos,43,si,,,DPB1*04:02,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPB1*03:01,alelo 4 digitos,35,si,,,DPB1*03:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPB1*05:01,alelo 4 digitos,35,si,,,DPB1*05:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPB1*02:01,alelo 4 digitos,26,si,,,DPB1*02:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*11:01,clase II cadena alfa/beta emparejada,21,si,,DPA1*01:03,DPB1*11:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*17:01,clase II cadena alfa/beta emparejada,15,si,,DPA1*01:03,DPB1*17:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*04:01,clase II cadena alfa/beta emparejada,12,si,,DPA1*02:01,DPB1*04:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPB1*14:01,alelo 4 digitos,11,si,,,DPB1*14:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*14:01,clase II cadena alfa/beta emparejada,10,si,,DPA1*01:03,DPB1*14:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPB1*15:01,alelo 4 digitos,10,si,,,DPB1*15:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPA1*01:03/DPB1*05:01,clase II cadena alfa/beta emparejada,9,si,,DPA1*01:03,DPB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:01/DPB1*05:01,clase II cadena alfa/beta emparejada,8,si,,DPA1*02:01,DPB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPA1*02:02/DPB1*01:01,clase II cadena alfa/beta emparejada,3,si,,DPA1*02:02,DPB1*01:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DP,HLA-DPB1*01:01,alelo 4 digitos,3,si,,,DPB1*01:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DP,HLA-DPw4,otro,1,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQ,familia sin resolver,17154,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01/DQB1*02:02,clase II cadena alfa/beta emparejada,9571,si,,DQA1*02:01,DQB1*02:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*03:01,clase II cadena alfa/beta emparejada,8833,si,,DQA1*05:05,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*03:02,clase II cadena alfa/beta emparejada,6064,si,,DQA1*03:01,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:01/DQB1*02:01,clase II cadena alfa/beta emparejada,4670,si,,DQA1*05:01,DQB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*06:02,clase II cadena alfa/beta emparejada,1428,si,,DQA1*01:02,DQB1*06:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:01/DQB1*05:01,clase II cadena alfa/beta emparejada,402,si,,DQA1*01:01,DQB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*05:01,clase II cadena alfa/beta emparejada,152,si,,DQA1*01:02,DQB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:01/DQB1*03:01,clase II cadena alfa/beta emparejada,120,si,,DQA1*01:01,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*06:04,clase II cadena alfa/beta emparejada,111,si,,DQA1*01:02,DQB1*06:04,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01/DQB1*03:03,clase II cadena alfa/beta emparejada,91,si,,DQA1*02:01,DQB1*03:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*04:02,clase II cadena alfa/beta emparejada,80,si,,DQA1*05:05,DQB1*04:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQB1*03:02,alelo 4 digitos,77,si,,,DQB1*03:02,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQ2,otro,76,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQB1*03:01,alelo 4 digitos,72,si,,,DQB1*03:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*01:03/DQB1*06:03,clase II cadena alfa/beta emparejada,71,si,,DQA1*01:03,DQB1*06:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:01/DQB1*03:02,clase II cadena alfa/beta emparejada,69,si,,DQA1*05:01,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:01/DQB1*06:02,clase II cadena alfa/beta emparejada,64,si,,DQA1*01:01,DQB1*06:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:03,alelo 4 digitos,60,si,,DQA1*03:03,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*03:01,clase II cadena alfa/beta emparejada,58,si,,DQA1*03:01,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*05:01,clase II cadena alfa/beta emparejada,57,si,,DQA1*05:05,DQB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01/DQB1*06:03,clase II cadena alfa/beta emparejada,56,si,,DQA1*02:01,DQB1*06:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:01/DQB1*03:01,clase II cadena alfa/beta emparejada,51,si,,DQA1*05:01,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05,alelo 4 digitos,50,si,,DQA1*05:05,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQB1*02:01,alelo 4 digitos,40,si,,,DQB1*02:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQB1*06:02,alelo 4 digitos,40,si,,,DQB1*06:02,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01,alelo 4 digitos,38,si,,DQA1*02:01,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQ8,otro,37,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*01:01/DQB1*05:03,clase II cadena alfa/beta emparejada,36,si,,DQA1*01:01,DQB1*05:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*04:01/DQB1*04:02,clase II cadena alfa/beta emparejada,35,si,,DQA1*04:01,DQB1*04:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:03/DQB1*02:02,clase II cadena alfa/beta emparejada,33,si,,DQA1*03:03,DQB1*02:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*02:01,clase II cadena alfa/beta emparejada,31,si,,DQA1*03:01,DQB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:03/DQB1*02:02,clase II cadena alfa/beta emparejada,30,si,,DQA1*01:03,DQB1*02:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*05:03,clase II cadena alfa/beta emparejada,27,si,,DQA1*05:05,DQB1*05:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*03:03,clase II cadena alfa/beta emparejada,26,si,,DQA1*01:02,DQB1*03:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*05:03,clase II cadena alfa/beta emparejada,25,si,,DQA1*01:02,DQB1*05:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:02/DQB1*03:01,clase II cadena alfa/beta emparejada,25,si,,DQA1*03:02,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:01/DQB1*06:02,clase II cadena alfa/beta emparejada,24,si,,DQA1*05:01,DQB1*06:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQB1*05:01,alelo 4 digitos,24,si,,,DQB1*05:01,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*03:03/DQB1*03:02,clase II cadena alfa/beta emparejada,23,si,,DQA1*03:03,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*02:02,clase II cadena alfa/beta emparejada,21,si,,DQA1*05:05,DQB1*02:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:02/DQB1*04:01,clase II cadena alfa/beta emparejada,20,si,,DQA1*03:02,DQB1*04:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:03/DQB1*06:02,clase II cadena alfa/beta emparejada,19,si,,DQA1*03:03,DQB1*06:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*03:02,clase II cadena alfa/beta emparejada,18,si,,DQA1*01:02,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQB1*04:02,alelo 4 digitos,17,si,,,DQB1*04:02,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQ7,otro,16,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*03:02/DQB1*03:02,clase II cadena alfa/beta emparejada,15,si,,DQA1*03:02,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01,alelo 4 digitos,12,si,,DQA1*03:01,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*04:01/DQB1*03:01,clase II cadena alfa/beta emparejada,11,si,,DQA1*04:01,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*06:02,clase II cadena alfa/beta emparejada,9,si,,DQA1*03:01,DQB1*06:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*03:02,clase II cadena alfa/beta emparejada,7,si,,DQA1*05:05,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:05/DQB1*05:02,clase II cadena alfa/beta emparejada,5,si,,DQA1*01:05,DQB1*05:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01/DQB1*03:02,clase II cadena alfa/beta emparejada,5,si,,DQA1*02:01,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*04:01,clase II cadena alfa/beta emparejada,5,si,,DQA1*03:01,DQB1*04:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*06:03,clase II cadena alfa/beta emparejada,4,si,,DQA1*01:02,DQB1*06:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:05/DQB1*05:01,clase II cadena alfa/beta emparejada,4,si,,DQA1*01:05,DQB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01/DQB1*06:04,clase II cadena alfa/beta emparejada,4,si,,DQA1*02:01,DQB1*06:04,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*03:03,clase II cadena alfa/beta emparejada,4,si,,DQA1*03:01,DQB1*03:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*03:01/DQB1*05:01,clase II cadena alfa/beta emparejada,4,si,,DQA1*03:01,DQB1*05:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*05:05/DQB1*06:02,clase II cadena alfa/beta emparejada,4,si,,DQA1*05:05,DQB1*06:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:01/DQB1*02:01,clase II cadena alfa/beta emparejada,3,si,,DQA1*01:01,DQB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:01/DQB1*03:02,clase II cadena alfa/beta emparejada,3,si,,DQA1*01:01,DQB1*03:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*03:01,clase II cadena alfa/beta emparejada,3,si,,DQA1*01:02,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*05:02,clase II cadena alfa/beta emparejada,3,si,,DQA1*01:02,DQB1*05:02,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*02:01/DQB1*03:01,clase II cadena alfa/beta emparejada,3,si,,DQA1*02:01,DQB1*03:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:02/DQB1*02:01,clase II cadena alfa/beta emparejada,2,si,,DQA1*01:02,DQB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQA1*01:03/DQB1*02:01,clase II cadena alfa/beta emparejada,2,si,,DQA1*01:03,DQB1*02:01,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQ9,otro,1,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DQ,HLA-DQA1*05:01/DQB1*03:03,clase II cadena alfa/beta emparejada,1,si,,DQA1*05:01,DQB1*03:03,,derivar clase II (alfa+beta)
+human,mhc-II,HLA-DQ,HLA-DQB1*06:04,alelo 4 digitos,1,si,,,DQB1*06:04,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DR,familia sin resolver,184304,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*07:01,alelo 4 digitos,25552,si,,,DRB1*07:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*15:01,alelo 4 digitos,16265,si,,,DRB1*15:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:01,alelo 4 digitos,15597,si,,,DRB1*04:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*13:03,alelo 4 digitos,14882,si,,,DRB1*13:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB5*01:01,alelo 4 digitos,14698,si,,,DRB5*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*01:01,alelo 4 digitos,12705,si,,,DRB1*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*10:01,alelo 4 digitos,10910,si,,,DRB1*10:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB3*02:02,alelo 4 digitos,10884,si,,,DRB3*02:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*11:01,alelo 4 digitos,9539,si,,,DRB1*11:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB4*01:03,alelo 4 digitos,9536,si,,,DRB4*01:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*08:01,alelo 4 digitos,7390,si,,,DRB1*08:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB3*01:01,alelo 4 digitos,7330,si,,,DRB3*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:05,alelo 4 digitos,7014,si,,,DRB1*04:05,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*01:01,clase II cadena alfa/beta emparejada,6301,si,,DRA*01:01,DRB1*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*03:01,alelo 4 digitos,6300,si,,,DRB1*03:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR1,otro,5350,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1,otro,4502,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*01:02,alelo 4 digitos,4460,si,,,DRB1*01:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*12:01,alelo 4 digitos,4182,si,,,DRB1*12:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*13:01,alelo 4 digitos,3451,si,,,DRB1*13:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*14:54,alelo 4 digitos,3442,si,,,DRB1*14:54,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*14:01,alelo 4 digitos,3070,si,,,DRB1*14:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:04,alelo 4 digitos,2611,si,,,DRB1*04:04,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB4*01:01,alelo 4 digitos,2450,si,,,DRB4*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*11:03,alelo 4 digitos,2131,si,,,DRB1*11:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*01:13,alelo 4 digitos,1742,si,,,DRB1*01:13,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*14:03,alelo 4 digitos,1579,si,,,DRB1*14:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB5*02:02,alelo 4 digitos,1190,si,,,DRB5*02:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*13:02,alelo 4 digitos,1052,si,,,DRB1*13:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR3,otro,524,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB3*03:01,alelo 4 digitos,506,si,,,DRB3*03:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*08:01,clase II cadena alfa/beta emparejada,486,si,,DRA*01:01,DRB1*08:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*16:01,alelo 4 digitos,447,si,,,DRB1*16:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR7,otro,376,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DR2,otro,338,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*04:01,clase II cadena alfa/beta emparejada,286,si,,DRA*01:01,DRB1*04:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR4,otro,247,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*09:01,alelo 4 digitos,245,si,,,DRB1*09:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*10:01,clase II cadena alfa/beta emparejada,237,si,,DRA*01:01,DRB1*10:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*01:03,alelo 4 digitos,173,si,,,DRB1*01:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:02,alelo 4 digitos,144,si,,,DRB1*04:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*03:01,clase II cadena alfa/beta emparejada,125,si,,DRA*01:01,DRB1*03:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*11:04,alelo 4 digitos,99,si,,,DRB1*11:04,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*08:02,alelo 4 digitos,90,si,,,DRB1*08:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:03,alelo 4 digitos,72,si,,,DRB1*04:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:07,alelo 4 digitos,72,si,,,DRB1*04:07,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*15:01,clase II cadena alfa/beta emparejada,50,si,,DRA*01:01,DRB1*15:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*04:08,alelo 4 digitos,48,si,,,DRB1*04:08,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR8,otro,46,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*16:02,alelo 4 digitos,40,si,,,DRB1*16:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR5,otro,34,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*03:02,alelo 4 digitos,28,si,,,DRB1*03:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR15,otro,27,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*04:06,alelo 4 digitos,21,si,,,DRB1*04:06,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR11,otro,17,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*08:03,alelo 4 digitos,17,si,,,DRB1*08:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR17,otro,13,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB1*15:03,alelo 4 digitos,13,si,,,DRB1*15:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*11:13,alelo 4 digitos,11,si,,,DRB1*11:13,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*04:04,clase II cadena alfa/beta emparejada,10,si,,DRA*01:01,DRB1*04:04,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*04:02,clase II cadena alfa/beta emparejada,9,si,,DRA*01:01,DRB1*04:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB5*01:02,alelo 4 digitos,9,si,,,DRB5*01:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*15:02,alelo 4 digitos,8,si,,,DRB1*15:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DR53,otro,7,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRB4*01:02,alelo 4 digitos,7,si,,,DRB4*01:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB5*01:01,clase II cadena alfa/beta emparejada,6,si,,DRA*01:01,DRB5*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*14:02,alelo 4 digitos,6,si,,,DRB1*14:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*03:01 Q74R mutant,mutante de laboratorio,3,si,,DRA*01:01,DRB1*03:01,Q74R,construir desde el salvaje
+human,mhc-II,HLA-DR,HLA-DRA*01:02/DRB1*03:01 Q74R mutant,mutante de laboratorio,3,si,,DRA*01:02,DRB1*03:01,Q74R,construir desde el salvaje
+human,mhc-II,HLA-DR,HLA-DR13,otro,2,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DR52,otro,2,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRA*01:01 F54C mutant/DRB1*01:01,mutante de laboratorio,2,si,,DRA*01:01,DRB1*01:01,F54C,construir desde el salvaje
+human,mhc-II,HLA-DR,HLA-DRB1*03:03,alelo 4 digitos,2,si,,,DRB1*03:03,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*03:05,alelo 4 digitos,2,si,,,DRB1*03:05,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB5,otro,2,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DR9,otro,1,,,,,,DESCARTAR: sin resolver a cadena
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB1*11:01,clase II cadena alfa/beta emparejada,1,si,,DRA*01:01,DRB1*11:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRA*01:01/DRB3*01:01,clase II cadena alfa/beta emparejada,1,si,,DRA*01:01,DRB3*01:01,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*11:02,alelo 4 digitos,1,si,,,DRB1*11:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*12:02,alelo 4 digitos,1,si,,,DRB1*12:02,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*14:05,alelo 4 digitos,1,si,,,DRB1*14:05,,derivar clase II (beta; DRA*01:01 por omision)
+human,mhc-II,HLA-DR,HLA-DRB1*14:07,alelo 4 digitos,1,si,,,DRB1*14:07,,derivar clase II (beta; DRA*01:01 por omision)

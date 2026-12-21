@@ -1,0 +1,147 @@
+{
+  "generado_por": "data_pipeline/scripts/data_download/rescue_allele_from_typing.py",
+  "fecha_utc": "2026-12-01T11:02:27.577630+00:00",
+  "commit": "80cf2d1eb28f3b0e3ec8caa9106a3d631d6d5e34-sucio",
+  "raw": "data/data_raw_full_20261126",
+  "clean": "data/data_raw_full_20261126_clean",
+  "columnas_recuperadas": [
+    "host__mhc_types_present",
+    "antigen_presenting_cell__name",
+    "mhc_restriction__evidence_code"
+  ],
+  "regla": "candidatos = alelos del tipaje del donante compatibles con la etiqueta; se asigna solo si queda EXACTAMENTE uno",
+  "no_se_hace": "las filas con dos candidatos no se resuelven; se emiten con sus candidatos para un brazo declarado",
+  "por_familia": [
+    {
+      "familia": "HLA-A",
+      "filas": 568389,
+      "etiqueta_mala": 13808,
+      "resueltas": 2903,
+      "ambiguas": 0,
+      "sin_tipaje": 10905,
+      "sin_mapeo": 0
+    },
+    {
+      "familia": "HLA-B",
+      "filas": 663858,
+      "etiqueta_mala": 10845,
+      "resueltas": 36,
+      "ambiguas": 0,
+      "sin_tipaje": 10782,
+      "sin_mapeo": 27
+    },
+    {
+      "familia": "HLA-C",
+      "filas": 139836,
+      "etiqueta_mala": 128,
+      "resueltas": 0,
+      "ambiguas": 0,
+      "sin_tipaje": 128,
+      "sin_mapeo": 0
+    },
+    {
+      "familia": "HLA-DP",
+      "filas": 162166,
+      "etiqueta_mala": 9075,
+      "resueltas": 15,
+      "ambiguas": 27,
+      "sin_tipaje": 8984,
+      "sin_mapeo": 49
+    },
+    {
+      "familia": "HLA-DQ",
+      "filas": 50157,
+      "etiqueta_mala": 17715,
+      "resueltas": 0,
+      "ambiguas": 2882,
+      "sin_tipaje": 14703,
+      "sin_mapeo": 130
+    },
+    {
+      "familia": "HLA-DR",
+      "filas": 405338,
+      "etiqueta_mala": 195799,
+      "resueltas": 26217,
+      "ambiguas": 73772,
+      "sin_tipaje": 95424,
+      "sin_mapeo": 386
+    },
+    {
+      "familia": "H2-D",
+      "filas": 45576,
+      "etiqueta_mala": 0,
+      "resueltas": 0,
+      "ambiguas": 0,
+      "sin_tipaje": 0,
+      "sin_mapeo": 0
+    },
+    {
+      "familia": "H2-K",
+      "filas": 87563,
+      "etiqueta_mala": 0,
+      "resueltas": 0,
+      "ambiguas": 0,
+      "sin_tipaje": 0,
+      "sin_mapeo": 0
+    },
+    {
+      "familia": "H2-L",
+      "filas": 40,
+      "etiqueta_mala": 0,
+      "resueltas": 0,
+      "ambiguas": 0,
+      "sin_tipaje": 0,
+      "sin_mapeo": 0
+    },
+    {
+      "familia": "H2-IA",
+      "filas": 29841,
+      "etiqueta_mala": 0,
+      "resueltas": 0,
+      "ambiguas": 0,
+      "sin_tipaje": 0,
+      "sin_mapeo": 0
+    },
+    {
+      "familia": "H2-IE",
+      "filas": 224,
+      "etiqueta_mala": 0,
+      "resueltas": 0,
+      "ambiguas": 0,
+      "sin_tipaje": 0,
+      "sin_mapeo": 0
+    }
+  ],
+  "totales": {
+    "dataset": 2152988,
+    "etiqueta_mala": 247370,
+    "rescatadas": 29171,
+    "ambiguas": 76681,
+    "sin_tipaje": 140926,
+    "serotipo_sin_mapeo": 592
+  },
+  "evidencia_de_las_rescatadas": {
+    "Elution with MHC specific antibody - LB3.1": 23206,
+    "Elution with MHC specific antibody - DK1G8": 2899,
+    "Elution with MHC specific antibody - L243": 2808,
+    "Statistically inferred by motif or alleles present": 232,
+    "Elution with MHC specific antibody": 26
+  },
+  "lineas_celulares_de_las_rescatadas": {
+    "JESTHOM cell (B cell)": 22725,
+    "DBB cell (B cell)": 2808,
+    "lymphoblast": 1727,
+    "B cell": 1190,
+    "other": 486,
+    "dendritic cell": 121,
+    "thymocyte": 57,
+    "fibroblast": 20,
+    "BP455 cell (B cell)": 15,
+    "SU-DHL-4 cell (B cell)": 10
+  },
+  "verificacion": "assay_id unico; todo rescate tiene exactamente un candidato",
+  "sha256": {
+    "rescate_tipaje.parquet": "48a41a8bb952f6e3c71b14ca3f76f4fe9771e68e9bd4ec0b4deb573d61ca60ae",
+    "rescate_tipaje.csv": "b53e5e63f7ead7aa5d4aa6b33039bce98cc64009862ef00bde85fd46b422d8d1"
+  }
+}

@@ -43,11 +43,7 @@ jobs:
           python -m pip check
       - name: Syntax and basic correctness
         run: |
-          python -m compileall -q data_pipeline neural_network examples tests
-          bash -n neural_network/MLP/run_shuffled_pipeline.sh
-          bash -n neural_network/MLP/run_chunk_ladder100_dualeval.sh
+          python -m compileall -q data_pipeline neural_network tests
           python -m ruff check --no-cache .
       - name: CPU regression tests
         run: python -m unittest discover -s tests -t . -v
-      - name: Synthetic inference example
-        run: python examples/synthetic_mlp.py

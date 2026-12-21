@@ -1,18 +1,19 @@
 # Datasets: keep only their documentation
 /data/*
 !/data/README.md
-!/data/used_data/
-/data/used_data/*
-!/data/used_data/README.md
 
 # Local model artifacts and training outputs: keep documentation
 /model/*
 !/model/README.md
 /results/*
 !/results/README.md
+!/results/RESULTADOS.md
 
-# Local operational logs
-/logs/
+# Local operational logs: keep only their documentation. logs/README.md is where
+# a finished run's numbers go when they are written nowhere else, so it is the
+# one thing in here that must survive the deletion of the logs themselves.
+/logs/*
+!/logs/README.md
 
 # Large arrays, model checkpoints and archives
 *.npy
@@ -34,6 +35,12 @@
 *.tgz
 *.zip
 *.zst
+
+# Tabla de rescate de alelo: 247.371 filas y 37 MB en CSV. Es dato derivado,
+# regenerable con rescue_allele_from_typing.py, y su Parquet ya queda fuera por
+# *.parquet; versionar solo la copia voluminosa seria incoherente. Lo que da
+# trazabilidad es su manifest.json, que si esta versionado.
+/reference/alleles/allele_rescue_20261201/allele_rescue.csv
 
 # Runtime files and caches
 *.log
@@ -59,4 +66,19 @@ miniconda3/
 .codex/
 .DS_Store
 *~
+*.swp
+*.swo
 /.vscode/
+
+# Repositorio de terceros de Carlos Wert (neoantigenpred): NO se publica
+# en este GitHub. Vive solo en este servidor, extraido de
+# neoantigenpred-master.zip (ignorado por *.zip) en la raiz del repo.
+/reference/neoantigenpred_zip/
+
+# Documento maestro de contexto: vive solo en este servidor
+CLAUDE.md
+# Y su copia historica, que es CLAUDE.md del 9 dic mas el anexo con las 79
+# secciones podadas el 27 nov. Vive en docs/archive/ porque no es un dato y no
+# pertenece a /data, pero sigue sin publicarse: docs/ si esta versionado, de
+# modo que sin esta linea el primer commit la subiria a GitHub.
+/docs/archive/CLAUDE_historico_completo.md

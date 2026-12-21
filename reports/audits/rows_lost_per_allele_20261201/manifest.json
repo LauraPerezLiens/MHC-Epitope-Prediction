@@ -1,0 +1,145 @@
+{
+  "generado_por": "data_pipeline/scripts/data_download/rows_lost_per_allele.py",
+  "fecha_utc": "2026-12-01T11:17:05.568044+00:00",
+  "commit": "80cf2d1eb28f3b0e3ec8caa9106a3d631d6d5e34-sucio",
+  "clean": "data/data_raw_full_20261201_clean_rescatado",
+  "pseudosec": "reference/alleles/pseudosec_20261201/pseudosecuencias_alelo.parquet",
+  "totales": {
+    "filas": 2152988,
+    "perdidas_generador": 186975,
+    "por_causa": {
+      "sin_accession": 10135,
+      "sin_peptido": 0,
+      "sin_coordenadas": 0,
+      "no_canonico": 3,
+      "modificado": 176837
+    },
+    "utilizables": 1966013,
+    "sin_pseudosecuencia": 617380,
+    "entrenables": 1348633
+  },
+  "por_familia": [
+    {
+      "clase": "mhc-I",
+      "familia": "H2-D",
+      "alelos": 5,
+      "filas": 45576,
+      "gen": 3013,
+      "util": 42563,
+      "entren": 42562,
+      "pct_gen": 6.61,
+      "pct_entren": 93.39
+    },
+    {
+      "clase": "mhc-I",
+      "familia": "H2-K",
+      "alelos": 6,
+      "filas": 87563,
+      "gen": 8266,
+      "util": 79297,
+      "entren": 79297,
+      "pct_gen": 9.44,
+      "pct_entren": 90.56
+    },
+    {
+      "clase": "mhc-I",
+      "familia": "H2-L",
+      "alelos": 2,
+      "filas": 40,
+      "gen": 1,
+      "util": 39,
+      "entren": 39,
+      "pct_gen": 2.5,
+      "pct_entren": 97.5
+    },
+    {
+      "clase": "mhc-I",
+      "familia": "HLA-A",
+      "alelos": 73,
+      "filas": 568389,
+      "gen": 53256,
+      "util": 515133,
+      "entren": 504323,
+      "pct_gen": 9.37,
+      "pct_entren": 88.73
+    },
+    {
+      "clase": "mhc-I",
+      "familia": "HLA-B",
+      "alelos": 125,
+      "filas": 663858,
+      "gen": 58210,
+      "util": 605648,
+      "entren": 594890,
+      "pct_gen": 8.77,
+      "pct_entren": 89.61
+    },
+    {
+      "clase": "mhc-I",
+      "familia": "HLA-C",
+      "alelos": 32,
+      "filas": 139836,
+      "gen": 12186,
+      "util": 127650,
+      "entren": 127522,
+      "pct_gen": 8.71,
+      "pct_entren": 91.19
+    },
+    {
+      "clase": "mhc-II",
+      "familia": "H2-IA",
+      "alelos": 10,
+      "filas": 29841,
+      "gen": 4599,
+      "util": 25242,
+      "entren": 0,
+      "pct_gen": 15.41,
+      "pct_entren": 0.0
+    },
+    {
+      "clase": "mhc-II",
+      "familia": "H2-IE",
+      "alelos": 5,
+      "filas": 224,
+      "gen": 9,
+      "util": 215,
+      "entren": 0,
+      "pct_gen": 4.02,
+      "pct_entren": 0.0
+    },
+    {
+      "clase": "mhc-II",
+      "familia": "HLA-DP",
+      "alelos": 42,
+      "filas": 162166,
+      "gen": 8994,
+      "util": 153172,
+      "entren": 0,
+      "pct_gen": 5.55,
+      "pct_entren": 0.0
+    },
+    {
+      "clase": "mhc-II",
+      "familia": "HLA-DQ",
+      "alelos": 70,
+      "filas": 50157,
+      "gen": 3407,
+      "util": 46750,
+      "entren": 0,
+      "pct_gen": 6.79,
+      "pct_entren": 0.0
+    },
+    {
+      "clase": "mhc-II",
+      "familia": "HLA-DR",
+      "alelos": 88,
+      "filas": 405338,
+      "gen": 35034,
+      "util": 370304,
+      "entren": 0,
+      "pct_gen": 8.64,
+      "pct_entren": 0.0
+    }
+  ],
+  "verificacion": "las causas de descarte suman exactamente el total de filas"
+}

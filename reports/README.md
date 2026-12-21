@@ -1,12 +1,10 @@
-# Data reports
+# Reports
 
-[reorder_chunk_label_counts_20261110.csv](reorder_chunk_label_counts_20261110.csv) records label counts before training-time balancing for each shuffled chunk.
-
-| Column | Meaning |
+| Directory | What it holds |
 |---|---|
-| `chunk_id` | Zero-based physical chunk ID |
-| `negative`, `positive` | Rows of each class |
-| `rows` | Total rows in the chunk |
-| `positive_pct` | Percentage of positive rows |
+| [`audits/`](audits/README.md) | Audits of the **current** pipeline. |
+| [`archive/`](archive/README.md) | Audits, experiments and manifests of the **retired** pipeline. Kept as provenance (§19); nothing current references them. |
 
-The report covers 14,499 chunks and 1,449,852,950 rows. It contains aggregate counts, not sequences or embeddings. Dataset manifests remain with their local datasets; training metrics are separate [results](../results/README.md).
+For the numbers of the experiments see
+[`../results/RESULTADOS.md`](../results/RESULTADOS.md); for evaluation protocols
+and checkpoint interpretation, [`../results/README.md`](../results/README.md).

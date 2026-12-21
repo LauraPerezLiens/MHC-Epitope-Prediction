@@ -1,86 +1,109 @@
-# Protein embeddings
+# Stage 6 — embeddings
 
-Generate float32 features for the [MLP classifier](../../../neural_network/MLP/README.md). Primary embeddings describe augmented amino acid windows; secondary embeddings describe the original structural window shared by a group. Join by dataset and identifiers, not row order.
+ProtT5 and SecondaryBERT **per residue**, their scalers and the loaders that
+join them to the fragments. The authority on each script is its own docstring.
 
-| Property | ProtT5 | SecondaryBERT |
-|---|---|---|
-| Input | `classification_*_blosum.csv` | `classification_*_ss.csv` |
-| Features per row | 1,024 | 768 |
-| Pooling | Mean over attention-mask-valid tokens, including EOS | Mean over 25 biological tokens, excluding CLS/SEP |
-| Chunk size | 100,000 | 102,400 |
-| Batch size | 32 | 1,024 per GPU |
-| Representation | One vector per sequence | One vector per original group |
-
-Both branches preserve `protein_group_id` and `group_id`. Structural features reused for BLOSUM variants describe the original protein; mutant structures are not predicted independently.
-
-## ProtT5
-
-`primary_structure/generate_prott5_embeddings.py` loads `Rostlab/prot_t5_xl_half_uniref50-enc`, pools token embeddings and reuses embeddings for identical sequences within a chunk.
-
-Required columns: `protein_group_id`, `group_id`, `blosum_seq`, `contains_epitope` and `epitope_pos_score`.
-
-Each chunk writes:
-
-| File | Contents |
+| Script | What it does |
 |---|---|
-| `chunk_XXXXXX_X.npy` | `(N, 1024)` features |
-| `chunk_XXXXXX_y.npy` | Binary labels |
-| `chunk_XXXXXX_pos.npy` | Epitope position scores |
-| `chunk_XXXXXX_group_id.npy`, `chunk_XXXXXX_protein_group_id.npy` | Identifiers |
-| `chunk_XXXXXX_metadata.csv` | Input columns |
-| `chunk_XXXXXX_index.csv` | Chunk/row position, identifiers and label |
+| [`primary_structure/embed_fragments_prott5.py`](primary_structure/embed_fragments_prott5.py) | ProtT5 per residue, `(N, w, 1024)` fp16. |
+| [`primary_structure/consolidate_embeddings.py`](primary_structure/consolidate_embeddings.py) | Inventory the sequences a table will ask for, and merge several stores into one. |
+| [`primary_structure/compute_scaler_augmented_gpu.py`](primary_structure/compute_scaler_augmented_gpu.py) | Standardisation fitted **on TRAIN only**, per channel, on the GPU over the columnar table. **The only scaler left.** |
+| [`primary_structure/allele_dataset.py`](primary_structure/allele_dataset.py) | Builds the training table and loads it, with the allele's pseudosequence in the input. |
+| [`primary_structure/missing_from_store.py`](primary_structure/missing_from_store.py) | Which sequences a table asks for that the store does not hold. |
+| [`primary_structure/extract_store_subset.py`](primary_structure/extract_store_subset.py) | Pull a compact store out of a big one. |
+| [`primary_structure/check_scaler_transfer.py`](primary_structure/check_scaler_transfer.py) | Decide whether a scaler can be reused on another table. |
+| [`secondary_structure/embed_structure_secondarybert.py`](secondary_structure/embed_structure_secondarybert.py) | SecondaryBERT per residue, `(N, w, 768)` fp16. **Closed line** (§0.19.3); kept until the negative result is written up. |
 
-`master_index.csv` combines the chunk indexes.
+### Two scalers were deleted on 15 Dec 2026
 
-## SecondaryBERT
+`compute_scaler.py` **could not even start**: it imported `fragment_dataset`, a
+module deleted long ago, and failed with `ModuleNotFoundError` -- only a stale
+`.pyc` in `__pycache__` hid it. What had kept it was
+`compute_scaler_augmented.py`'s own reasoning, "so as not to risk the path the
+w21 and w25 scalers were fitted with, certified by their SHA-256" -- and **both
+of those scalers are gone**, `scalers_w21` on 27 Nov and `scalers_w25` after it.
 
-`secondary_structure/generate_secondary_bert_embeddings.py` validates the saved tokenizer, encodes C/H/E as IDs 5/6/7 and pools the 25 biological positions. It saves `(N, 768)` arrays, not residue-level matrices.
+`compute_scaler_augmented.py` (CPU) read `--augmented`, the augmentation's
+parquet, while the live table is columnar `.npy`. It was **not** the GPU
+version's reference implementation either: `--selftest` there compares the GPU
+accumulation against float64 NumPy **inside the same script** (relative
+8.9e-08). Over 1,110,815,836 rows the CPU path is not runnable in practice.
 
-Required columns: `protein_group_id`, `group_id`, `25aa_seq`, `secondary_structure`, `contains_epitope`, `epitope_pos_score`, `protein_url` and `window_start`. Optional columns are preserved in metadata.
+`fragment_dataset.py` has not existed for some time; this index still listed it.
+The loader is `allele_dataset.py`, and its docstring explains what it does
+differently.
 
-When `ss_status` exists, only `ok` rows are retained. Empty structures are skipped. The cleaner uppercases strings, replaces unexpected symbols with C, truncates to 25 states and pads shorter strings with C. It does not strictly reject all malformed inputs. Only the first retained row per `group_id` is embedded.
+## Why nothing is mean-pooled
 
-Output under `classification_*_SecondaryBERT_by_group/`:
+**The decisive argument is not dilution, it is irreversibility.** Any aggregate
+can be derived from the per-residue vector; nothing can be recovered from the
+average. And it costs not one second of GPU: the model already computes all `w`
+residues, pooling just threw `w-1` of them away.
 
-| File | Contents |
-|---|---|
-| `chunks/chunk_XXXXXX_X_ss.npy` | Pooled features |
-| `chunks/chunk_XXXXXX_group_id.npy`, `chunks/chunk_XXXXXX_protein_group_id.npy` | Chunk identifiers |
-| `group_id.npy`, `protein_group_id.npy` | Global identifiers |
-| `index.csv` | Identifiers and `row_idx_in_X_ss` |
-| `chunks_manifest.csv` | Chunk IDs, row ranges, counts and array paths |
-| `metadata.csv` | Input fields and cleaned structures; omitted with `--no-metadata` |
-| `embedding_config.json` | Source, model identity, token mapping, dimensions and generation settings |
-| `done.flag` | Completion marker |
+Measured, with its control: dropping the average is worth **+0.079 ROC-AUC and
++0.135 AP** (finding Z), and the average keeps only **31 %** of the per-residue
+standard deviation (finding Y).
 
-The model fingerprint uses configuration contents and weight-file metadata, not a full weight checksum. Resume checks configuration identity and existing chunk shapes/dtypes. `--force` removes selected dataset outputs before regenerating them.
+## Three things the historical pipeline did not do
 
-## Run
+1. **Only the unique fragment is embedded.** The same protein region is a decoy
+   in several families, so 34 % of w21 rows repeat a sequence and only 28.9 % of
+   the sliding windows are unique. Training joins by sequence through
+   `index.parquet` (`fragmento → chunk, fila`). On the sliding variant that
+   saves 71 % of the compute and the disk.
+2. **No padding and no mask.** Every fragment of one configuration measures
+   exactly `w`, so the batch is rectangular by construction.
+3. **The `</s>` vector is stored separately**, in `chunk_*_eos.npy`, so the
+   historical average can be reconstructed — the old code included the EOS in
+   the mean (1/26 of the vector at w=25, a **3.8 % that is not a residue**), and
+   that is why it cannot be reproduced from the residues alone.
 
-Commands are run from the `lperez_nn/` project root. Inputs must be under the project’s `data/data_intermediate/` tree. Both generators default to `data/data_input_nn/`, preserving species/class/family directories. The original intermediate datasets are now [archived](../../../data/used_data/README.md).
+For SecondaryBERT the opposite holds: the historical extraction averaged
+`last_hidden_state[:, 1:-1, :]`, excluding `[CLS]` and `[SEP]`, so the
+historical vector **is** reproduced exactly from the per-residue tensor.
 
-```bash
-python data_pipeline/scripts/embeddings/primary_structure/generate_prott5_embeddings.py   --input data/data_intermediate/human/mhc-I/HLA-A/classification_human_mhc-I_HLA-A_blosum.csv
+## Deduplication key: by content, not by row
 
-python data_pipeline/scripts/embeddings/secondary_structure/generate_secondary_bert_embeddings.py   --csv data/data_intermediate/human/mhc-I/HLA-A/classification_human_mhc-I_HLA-A_ss.csv
-```
+ProtT5 deduplicates by the **fragment sequence**; SecondaryBERT by the **Q3
+string**, because the Q3 string is all its input is — 257,691 unique strings for
+2,210,409 fragments in w21, 11.7 %, which is 8.3 GB instead of 71.3.
 
-SecondaryBERT defaults to `model/secondary_bert`. Use `--model-dir` to select another model. To discover all configured datasets and distribute chunks across two GPUs:
+## The scaler: four decisions
 
-```bash
-torchrun --standalone --nproc_per_node=2   data_pipeline/scripts/embeddings/secondary_structure/generate_secondary_bert_embeddings.py   --batch-size 1024 --chunk-size 102400
-```
+1. **Per channel, not per (position, channel).** Not to save parameters: if each
+   position were normalised with its own mean, **two identical residues in
+   different positions would stop giving the same vector**, destroying the
+   equivariance that justifies sharing weights. Checked, not assumed — the
+   script also stores the per-position statistics and measures the deviation:
+   interior 0.133σ against 0.395σ at the edges, a symmetric transformer boundary
+   artefact (finding X) which in passing **validates that the windows are
+   centred**, since an off-by-one would not come out symmetric.
+2. **The 3 secondary-structure channels are not standardised.** They are
+   one-hot: their mean is the frequency of each Q3 state, and dividing by it
+   turns an indicator into a number with no interpretation.
+3. **Weighted by multiplicity.** The embeddings store the **unique** fragment,
+   but TRAIN's distribution is that of the **rows**: 1,720,042 unique fragments
+   for 2,494,946 rows, mean multiplicity 1.451, maximum 341.
+4. **One scaler per TRAIN set**, not one for everything. The arm that keeps the
+   contradictions has a different TRAIN and needs its own.
 
-`--species human` or `--species mouse` restricts discovery. All ranks traverse the same dataset list; chunk `k` belongs to rank `k % world_size`. CSV input is streamed in 100,000-row batches by default; the seen-group-ID set grows with dataset size. CUDA fp16 inference saves float32 arrays through temporary memory-mapped files. CPU execution requires `--allow-cpu`.
+## The shuffle: a window of several chunks, regrouped each epoch
 
-## Check structural embeddings
+The embeddings do not fit in RAM and shuffling row by row would mean a random
+43 KB read per example spread across every file. But shuffling in blocks of one
+chunk has a trap of its own: **the sequences were written in alphabetical
+order**, so a chunk holds fragments that all start with the same prefix and a
+batch drawn from one chunk would be strongly correlated. So `M` chunks are
+opened at a time, all their rows shuffled together, and **which chunks go
+together is reshuffled every epoch**.
 
-```bash
-python data_pipeline/scripts/embeddings/secondary_structure/check_secondary_embeddings.py
-```
+## The check that really matters
 
-The checker uses a fixed local output root and expects 11 species/class/family datasets. It checks completion markers, configuration, contiguous manifest ranges, chunk counts, array shape/dtype, and chunk/global ID agreement and ordering. Missing metadata/index CSVs are warnings; legacy `secondary_bert_mlm` model references are rejected.
+`--selftest` verifies the **vector ↔ sequence** correspondence without needing
+the model: each chunk carries its `chunk_*_seq.txt` with the sequences in the
+order the `.npy` rows were written, so it is enough to check that line `r` of
+that file is exactly the sequence of row `r`.
 
-Finiteness and variability are checked on up to 512 sampled rows per chunk. Generation also checks tokenizer behavior and four contrasting C/H/E patterns. Identical inputs may legitimately produce identical vectors; variability does not establish epitope-prediction quality.
-
-Recorded counts and validation metrics are in the [data and model inventory](../../docs/data_and_models.md).
+**If that translation were wrong, training would learn from vectors that do not
+match their labels, and no result would give it away** — not a high loss, not a
+low metric, not a warning.

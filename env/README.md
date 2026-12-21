@@ -15,7 +15,7 @@ ProteinUnet inference uses a separate environment to retain the SavedModel-compa
 
 ```bash
 conda env create -f env/proteinunet_env.yml
-conda run -n proteinunet_env python data_pipeline/scripts/secondary_structure_prediction/predict_secondary_structure.py --help
+conda run -n proteinunet_env python data_pipeline/scripts/secondary_structure_models/predict_secondary_structure.py --help
 ```
 
 Both `predict_secondary_structure.py` and `predict_uniref30_secondary_structure.py` use this environment. Other pipeline steps use `nap_env`. Put the model weights in `model/unet_c_ensemble/`. Keras 3 does not support loading this SavedModel with `load_model()`; see the [Keras migration guide](https://keras.io/guides/migrating_to_keras_3/).
@@ -24,7 +24,7 @@ Validated locally with the saved ProteinUnet model: both prediction scripts prod
 
 ## CPU tests and CI
 
-`requirements-ci.txt` is a small independent test environment: NumPy/Pandas for arrays and metadata, Biopython for BLOSUM62, SciPy/scikit-learn for metrics, and Ruff for focused correctness checks. CPU PyTorch is installed separately from its official wheel index. TensorFlow, Transformers, CUDA runtimes and pretrained models are not required by this test suite.
+`requirements-ci.txt` is a small independent test environment: NumPy, Pandas and PyArrow for arrays, metadata and Parquet, Biopython for BLOSUM62, SciPy/scikit-learn for metrics, and Ruff for focused correctness checks. CPU PyTorch is installed separately from its official wheel index. TensorFlow, Transformers, CUDA runtimes and pretrained models are not required by this test suite.
 
 From the project root on Linux with Python 3.10 and the `zstd` executable available:
 
