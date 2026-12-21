@@ -101,6 +101,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -108,6 +109,29 @@ AA = "ACDEFGHIKLMNPQRSTVWXY"          # the 20 canonical residues and X
 AA_IDX = {c: i for i, c in enumerate(AA)}
 PSEUDO_LEN = 34
 SPLITS = ("train", "val", "test")
+
+
+class Regime(NamedTuple):
+    """A class balance for TRAIN, served alongside the others from one read.
+
+    `frac_pos` None is the natural prevalence, untouched. Otherwise the window
+    is brought to that fraction of positives, by subsampling the majority
+    (`oversample` False, Wert's way) or by repeating the minority
+    (`oversample` True, the way Laura had been training). See `_balance`.
+    """
+    name: str
+    frac_pos: float | None
+    oversample: bool
+
+
+#: The three Laura asked for on 16 Dec 2026. `under` and `over` both give a
+#: 50/50 batch and differ only in which class gives way, which is what makes
+#: them comparable: same data, same read, same models, same batch composition.
+REGIMES = {
+    "natural": Regime("natural", None, False),
+    "under": Regime("under", 0.5, False),
+    "over": Regime("over", 0.5, True),
+}
 
 # The two window-table filenames this loader reads. They carry the SAME schema
 # and differ only in granularity: `windows_alelo.parquet` has one row per
@@ -1224,28 +1248,91 @@ class AlleleDataset:
     def batches(self, batch_size: int = 2048, shuffle: bool = True,
                 seed: int = 0, chunks_in_memory: int = 12,
                 random_mmap: bool = False, frac_pos: float | None = None,
-                indices: bool = False, whole_chunks: bool = True):
-        """Batches of the split. `random_mmap` is the evaluation path."""
+                indices: bool = False, whole_chunks: bool = True,
+                regimes: "list[Regime] | None" = None,
+                skip_windows: int = 0):
+        """Batches of the split. `random_mmap` is the evaluation path.
+
+        `regimes` serves SEVERAL class balances from one read of the store;
+        see `_window_batches`. `frac_pos` is the single-regime shorthand and
+        the two are mutually exclusive.
+
+        `skip_windows` resumes an interrupted epoch: it is the number of chunk
+        windows already trained, and those are skipped WITHOUT being read. It
+        is exact rather than approximate because each window draws its own RNG
+        from (seed, window index), so a window behaves identically whether or
+        not the ones before it ran — see `_window_batches`.
+        """
         self.return_indices = indices
         if frac_pos is not None and random_mmap:
             raise ValueError(
                 "frac_pos with random_mmap is refused: balancing is for TRAIN "
                 "and random_mmap is the evaluation path, which must see the "
                 "natural prevalence (defect 3 of §0.8)")
+        if regimes and random_mmap:
+            raise ValueError(
+                "regimes with random_mmap is refused, for the same reason: "
+                "the regimes are TRAIN's class balances and evaluation must "
+                "see the natural prevalence")
+        if regimes and frac_pos is not None:
+            raise ValueError(
+                "give either frac_pos or regimes, not both: frac_pos is the "
+                "one-regime shorthand")
+        if not regimes:
+            regimes = [Regime("natural", frac_pos, False)]
         rng = np.random.default_rng(seed)
         if random_mmap:
+            if skip_windows:
+                raise ValueError(
+                    "skip_windows is for resuming TRAIN; the evaluation path "
+                    "has no windows to skip")
             yield from self._mmap_batches(batch_size, shuffle, rng)
         else:
             yield from self._window_batches(batch_size, shuffle, rng,
-                                            chunks_in_memory, frac_pos,
-                                            whole_chunks)
+                                            chunks_in_memory, regimes,
+                                            whole_chunks, skip_windows, seed)
 
-    def _balance(self, sel: np.ndarray, rng, frac_pos: float) -> np.ndarray:
-        """Subsample the majority class, without repeating examples (as Wert did)."""
+    def _balance(self, sel: np.ndarray, rng, frac_pos: float,
+                 oversample: bool = False) -> np.ndarray:
+        """Bring `sel` to `frac_pos` positives, by subsampling or by repeating.
+
+        TWO WAYS, AND THEY ARE NOT THE SAME EXPERIMENT
+        ----------------------------------------------
+        `oversample=False` **drops majority examples** and never repeats one,
+        which is what Wert's `BalancedSequence` did: at 50/50 on this table it
+        keeps every positive and throws away about 87 % of the decoys, so an
+        epoch sees 0.22x the rows.
+
+        `oversample=True` **keeps every example and repeats the minority** with
+        replacement, which is what Laura had been doing before: at 50/50 every
+        decoy is seen once and every positive about eight times, so an epoch
+        sees 1.78x the rows.
+
+        Both give a 50/50 batch and they differ in what they risk: the first
+        wastes most of the background, the second overfits positives it shows
+        eight times an epoch. Which is why they are two arms and not a flag.
+
+        Neither saves a single byte of disk: the chunk window is read whole
+        **before** this is called, so all three regimes cost the same read.
+        That is the whole reason they are served from one pass.
+        """
         pos = sel[self.y[sel] == 1]
         neg = sel[self.y[sel] == 0]
         if not len(pos) or not len(neg):
             return sel
+        if oversample:
+            # The majority class is kept entire; the minority is drawn WITH
+            # replacement up to the wanted count. Which class is the minority
+            # is not assumed: at frac_pos > prevalence it is the positives, and
+            # the same code serves the other direction.
+            want_pos = int(round(len(neg) * frac_pos / (1 - frac_pos)))
+            if want_pos >= len(pos):
+                pos = rng.choice(pos, want_pos, replace=True)
+            else:
+                neg = rng.choice(
+                    neg, int(round(len(pos) * (1 - frac_pos) / frac_pos)),
+                    replace=True)
+            return np.concatenate([pos, neg])
         want_neg = int(round(len(pos) * (1 - frac_pos) / frac_pos))
         if want_neg <= len(neg):
             neg = rng.choice(neg, want_neg, replace=False)
@@ -1255,8 +1342,8 @@ class AlleleDataset:
                 replace=False)
         return np.concatenate([pos, neg])
 
-    def _window_batches(self, bs, shuffle, rng, M, frac_pos,
-                        whole_chunks=True):
+    def _window_batches(self, bs, shuffle, rng, M, regimes,
+                        whole_chunks=True, skip_windows=0, seed=0):
         """TRAIN: a window of M chunks, shuffled together, M regrouped each epoch.
 
         `whole_chunks` reads each chunk **whole and sequentially into RAM**
@@ -1282,22 +1369,80 @@ class AlleleDataset:
         and the page cache was the only shared copy. With one training and 133
         GB available that trade reverses. `whole_chunks=False` restores the
         memmap for the case where RAM is the scarce resource again.
+
+        SEVERAL CLASS BALANCES FROM ONE READ
+        ------------------------------------
+        The same argument that puts six models in one pass puts the regimes in
+        one pass, and here it is not an optimisation but the only design that
+        fits the pool. An epoch reads **17.0 TB** of fp16 vectors — 16,640
+        chunks of 1.024 GB — in 20.4 h, i.e. 232 MB/s sustained, and that read
+        does not shrink when a regime drops rows: `open_chunks` loads the
+        window whole BEFORE `_balance` chooses anything. So natural,
+        subsampled and oversampled each cost the same 17.0 TB, and run one
+        after another they cost 61 TB and 60 h. Worse, run at the same time:
+        the raidz1 of four spinning disks gives ~503 MB/s on a single stream
+        and collapses to tens of MB/s on interleaved ones.
+
+        Served from one window, the three regimes see **the same bytes read
+        once** and the comparison between them carries no other difference.
+        Their batches are interleaved at random, in proportion to how many
+        each produces, so none of them trains ahead of the others within the
+        window; every batch names its regime so the loop steps only that
+        regime's models.
+
+        ONE RNG PER WINDOW, SO THAT RESUMING IS EXACT
+        ---------------------------------------------
+        The shared `rng` decides the window ORDER and nothing else; everything
+        inside a window — the balance, the shuffle, the interleaving of the
+        regimes — draws from an RNG seeded with (seed, window index). That
+        makes a window's content independent of how many windows ran before it,
+        which is what lets `skip_windows` resume an interrupted epoch exactly
+        instead of approximately. With one serially-consumed RNG, skipping a
+        window would shift the stream for every window after it, and the
+        resumed epoch would not be the epoch that was interrupted.
+
+        Each batch carries `ventana`, its window index, and `ventanas`, how
+        many there are: the training loop needs the first to record where it
+        is and the second to step a per-epoch scheduler smoothly.
         """
         groups = np.array_split(
             rng.permutation(self.chunks) if shuffle else self.chunks,
             max(1, int(np.ceil(len(self.chunks) / M))))
-        for g in groups:
+        if skip_windows >= len(groups):
+            raise ValueError(
+                f"skip_windows={skip_windows} but the epoch has only "
+                f"{len(groups)} windows: a finished epoch is resumed as the "
+                f"next epoch, not as a skip to the end of this one")
+        for wi, g in enumerate(groups):
+            if wi < skip_windows:
+                continue
+            rng = np.random.default_rng(
+                np.random.SeedSequence([int(seed), int(wi)]))
             open_chunks = {int(c): (np.load(self._path(c)) if whole_chunks
                                     else np.load(self._path(c), mmap_mode="r"))
                            for c in g}
-            sel = np.flatnonzero(np.isin(self.chunk, g))
-            if frac_pos is not None:
-                sel = self._balance(sel, rng, frac_pos)
-            if shuffle:
-                rng.shuffle(sel)
-            for i in range(0, len(sel), bs):
-                yield self._batch(sel[i:i + bs], open_chunks)
-            del open_chunks
+            window = np.flatnonzero(np.isin(self.chunk, g))
+            slices: list[tuple[str, np.ndarray]] = []
+            for r in regimes:
+                sel = (window if r.frac_pos is None else
+                       self._balance(window, rng, r.frac_pos, r.oversample))
+                if shuffle:
+                    # A copy, so that the regimes cannot shuffle each other's
+                    # view: with frac_pos None, `sel` IS `window`.
+                    sel = rng.permutation(sel)
+                slices += [(r.name, sel[i:i + bs])
+                           for i in range(0, len(sel), bs)]
+            # Interleave the regimes. Shuffling the list of batches mixes them
+            # in proportion to how many each contributed, with no bookkeeping.
+            if shuffle and len(regimes) > 1:
+                rng.shuffle(slices)
+            for name, idx in slices:
+                b = self._batch(idx, open_chunks)
+                b["regimen"] = name
+                b["ventana"] = wi
+                b["ventanas"] = len(groups)
+                yield b
+            del open_chunks, slices
 
     def _mmap_batches(self, bs, shuffle, rng):
         """Evaluation: rows sorted by (chunk, row), which is the disk's order.
